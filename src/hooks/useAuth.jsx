@@ -81,12 +81,12 @@ export function AuthProvider({ children }) {
     return authData
   }
 
-  async function addEmployee({ fullName, email, password, poste, contract, hDue, vacDroit, cycle, role='employee' }) {
+  async function addEmployee({ fullName, email, password, poste, contract, hDue, vacDroit, cycle, role='employee', hireDate=null }) {
     if (!company) throw new Error('Pas de société')
     // Passe par une fonction serveur : créer le compte depuis le navigateur
     // écraserait la session de l'admin connecté.
     const { data, error } = await supabase.functions.invoke('create-employee', {
-      body: { fullName, email, password, poste, contract, hDue, vacDroit, cycle, role },
+      body: { fullName, email, password, poste, contract, hDue, vacDroit, cycle, role, hireDate },
     })
 
     let errMsg = null
@@ -99,6 +99,12 @@ export function AuthProvider({ children }) {
     }
     if (errMsg) throw new Error(errMsg)
 
+    // Heures « pas fixes » (vide) et 0 jour de vacances : on enregistre exactement la saisie
+    if (data?.user_id) {
+      await supabase.from('profiles')
+        .update({ h_due: hDue ?? null, vac_droit: vacDroit ?? 0, hire_date: hireDate || null })
+        .eq('id', data.user_id)
+    }
     return data
   }
 

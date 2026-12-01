@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import SheetClose from '../../components/SheetClose'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
+import { dueOf, vacLeftOf } from '../../lib/contract'
 import { supabase } from '../../lib/supabase'
 
 export default function AdminTeam() {
@@ -53,7 +54,7 @@ export default function AdminTeam() {
     try {
       await addEmployee({ fullName:form.name, email:form.email, password:form.pwd,
         poste:form.poste||postes[0]?.name||'Employé', contract:form.contract,
-        hDue:Number(form.hDue), vacDroit:Number(form.vacDroit), cycle:form.cycle, role:form.role||'employee', hireDate:form.hireDate||null })
+        hDue:form.hDue===''?null:Number(form.hDue), vacDroit:Number(form.vacDroit)||0, cycle:form.cycle, role:form.role||'employee', hireDate:form.hireDate||null })
       // Ouvrir le modal d'invitation
       setInviteEmp({ name:form.name, email:form.email, pwd:form.pwd })
       setShowAdd(false); setForm(emptyForm); loadAll()
@@ -68,8 +69,8 @@ export default function AdminTeam() {
     try {
       await updateEmployee(editEmp.id, {
         full_name: form.name, poste: form.poste,
-        contract: form.contract, h_due: Number(form.hDue),
-        vac_droit: Number(form.vacDroit), vac_pris: Number(form.vacPris), cycle: form.cycle,
+        contract: form.contract, h_due: form.hDue===''?null:Number(form.hDue),
+        vac_droit: Number(form.vacDroit)||0, vac_pris: Number(form.vacPris)||0, cycle: form.cycle,
         hire_date: form.hireDate||null, end_date: form.endDate||null,
       })
       showToast('Mis à jour ✅'); setEditEmp(null); loadAll()
@@ -111,7 +112,7 @@ export default function AdminTeam() {
   function openEdit(e) {
     setEditEmp(e)
     setForm({ name:e.full_name, email:e.email, pwd:'', poste:e.poste||'', contract:e.contract||'fixe',
-      hDue:e.h_due||169, vacDroit:e.vac_droit||20, vacPris:e.vac_pris||0, cycle:e.cycle||'1-1',
+      hDue:e.h_due??'', vacDroit:e.vac_droit??0, vacPris:e.vac_pris??0, cycle:e.cycle||'1-1',
       hireDate:e.hire_date||'', endDate:e.end_date||'' })
     setErr('')
   }
@@ -248,12 +249,15 @@ export default function AdminTeam() {
         <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px'}}>
           <div className="iw">
             <div className="il">Heures / mois</div>
-            <input className="if" type="number" value={form.hDue} onChange={set('hDue')} min="1" max="300"/>
+            <input className="if" type="number" value={form.hDue} onChange={set('hDue')} min="0" max="300" placeholder="Pas d'heures fixes"/>
           </div>
           <div className="iw">
             <div className="il">Vacances / an</div>
             <input className="if" type="number" value={form.vacDroit} onChange={set('vacDroit')} min="0" max="60"/>
           </div>
+        </div>
+        <div style={{fontSize:'11px',color:'var(--text3)',margin:'-4px 0 10px',lineHeight:'1.45'}}>
+          Heures vides = pas d'heures fixes (on compte les heures, sans heures supp.). Vacances à 0 = pas de vacances à suivre.
         </div>
         {isEdit && (
           <div className="iw">
@@ -312,8 +316,8 @@ export default function AdminTeam() {
 
               <div style={{display:'flex',gap:'6px',flexWrap:'wrap',marginBottom:'10px'}}>
                 <span className="badge bk">{e.poste||'—'}</span>
-                <span className="badge bb">{e.h_due||169}h/mois</span>
-                <span className="badge" style={{background:'var(--orange-bg)',color:'var(--orange-ink)'}}>{(e.vac_droit||20)-(e.vac_pris||0)} j vac.</span>
+                <span className="badge bb">{dueOf(e)===null?'Sans h. fixes':dueOf(e)+'h/mois'}</span>
+                <span className="badge" style={{background:'var(--orange-bg)',color:'var(--orange-ink)'}}>{vacLeftOf(e)} j vac.</span>
                 <span className="badge" style={{background:'#F0F0F8',color:'#555'}}>{cycleLbl(e.cycle)}</span>
               </div>
 
@@ -441,8 +445,8 @@ export default function AdminTeam() {
               <div style={{fontSize:'13px',color:'var(--text2)',marginTop:'2px'}}>{profileEmp.email}</div>
               <div style={{display:'flex',gap:'6px',flexWrap:'wrap',justifyContent:'center',marginTop:'10px'}}>
                 <span className="badge bk">{profileEmp.poste||'—'}</span>
-                <span className="badge bb">{profileEmp.h_due||169}h/mois</span>
-                <span className="badge" style={{background:'var(--orange-bg)',color:'var(--orange-ink)'}}>{(profileEmp.vac_droit||20)-(profileEmp.vac_pris||0)} j vac.</span>
+                <span className="badge bb">{dueOf(profileEmp)===null?'Sans h. fixes':dueOf(profileEmp)+'h/mois'}</span>
+                <span className="badge" style={{background:'var(--orange-bg)',color:'var(--orange-ink)'}}>{vacLeftOf(profileEmp)} j vac.</span>
                 <span className="badge" style={{background:'#F0F0F8',color:'#555'}}>{cycleLbl(profileEmp.cycle)}</span>
                 {profileEmp.role==='moderator' && <span className="badge" style={{background:'var(--orange-bg)',color:'var(--orange-ink)'}}>Modérateur</span>}
                 {profileEmp.role==='fiduciary' && <span className="badge bb">Fiduciaire</span>}

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
+import { dueOf, vacRightOf, vacLeftOf } from '../../lib/contract'
 import { supabase } from '../../lib/supabase'
 import LogoutButton from '../../components/LogoutButton'
 import { requiredPauseMin } from '../../lib/time'
@@ -197,7 +198,8 @@ export default function AdminExport() {
         return { cumulativeSupp: 0, monthsElapsed: 0 }
       }
       const monthsElapsed = Math.max(1, differenceInCalendarMonths(periodEnd, anchor) + 1)
-      const cumulativeDue = (emp.h_due || 169) * monthsElapsed
+      if (dueOf(emp) === null) return { cumulativeSupp: null, monthsElapsed }
+      const cumulativeDue = dueOf(emp) * monthsElapsed
 
       const { data: cumLogs } = await supabase.from('time_logs')
         .select('net_hours')
@@ -272,7 +274,7 @@ export default function AdminExport() {
             doc.setTextColor(...BLUE); doc.setFont('helvetica','bold'); doc.setFontSize(7); doc.text(lbl,x,29)
             doc.setTextColor(...DARK); doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.text(val,x,34)
           })
-          const inf2=[['H. dues/mois',fmtH(emp.h_due||169)],['Vacances droit',(emp.vac_droit||20)+' j'],['Vacances pris',(emp.vac_pris||0)+' j'],['Vacances rest.',((emp.vac_droit||20)-(emp.vac_pris||0))+' j']]
+          const inf2=[['H. dues/mois',dueOf(emp)===null?'Pas fixes':fmtH(dueOf(emp))],['Vacances droit',vacRightOf(emp)+' j'],['Vacances pris',(emp.vac_pris||0)+' j'],['Vacances rest.',vacLeftOf(emp)+' j']]
           inf2.forEach(([lbl,val],i) => {
             const x=lm+i*cw4+3
             doc.setTextColor(100,100,130); doc.setFont('helvetica','bold'); doc.setFontSize(6.5); doc.text(lbl,x,37.5)
@@ -380,25 +382,25 @@ export default function AdminExport() {
 
           const aty = doc.lastAutoTable.finalY+4
           const isHourly = emp.contract==='heure'
-          const hDue=emp.h_due||169; const hSupp=totalNet-hDue
+          const hDue=dueOf(emp); const noDue = hDue===null; const hSupp=noDue?0:totalNet-hDue
           const sBg=hSupp>=0?GREEN_BG:RED_BG; const sFg=hSupp>=0?GREEN:RED
 
           const { cumulativeSupp, monthsElapsed } = await computeCumulativeBalance(emp, period.end)
           const cumBg = cumulativeSupp>=0?GREEN_BG:RED_BG; const cumFg = cumulativeSupp>=0?GREEN:RED
 
           const cw6=uw/6
-          const ri = isHourly ? [
+          const ri = (isHourly || noDue) ? [
             {l:'TOTAL TRAVAILLÉ',v:fmtH(totalNet),bg:GREEN_BG,fg:GREEN},
             {l:'JOURS TRAVAILLÉS',v:workedDays+' j',bg:[245,245,250],fg:DARK},
             {l:'MOYENNE / JOUR',v:workedDays?fmtH(totalNet/workedDays):'—',bg:BLUE_BG,fg:BLUE},
-            {l:'CONTRAT',v:'À l\'heure',bg:[245,245,250],fg:DARK},
-            {l:'VAC. RESTANTES',v:((emp.vac_droit||20)-(emp.vac_pris||0))+' j',bg:ORANGE_BG,fg:[239,159,39]},
-            {l:'À FACTURER',v:fmtH(totalNet),bg:GREEN_BG,fg:GREEN},
+            {l:'CONTRAT',v:isHourly?'À l\'heure':'Sans h. fixes',bg:[245,245,250],fg:DARK},
+            {l:'VAC. RESTANTES',v:vacLeftOf(emp)+' j',bg:ORANGE_BG,fg:[239,159,39]},
+            isHourly ? {l:'À FACTURER',v:fmtH(totalNet),bg:GREEN_BG,fg:GREEN} : {l:'HEURES DUES',v:'—',bg:BLUE_BG,fg:BLUE},
           ] : [
             {l:'TOTAL TRAVAILLÉ',v:fmtH(totalNet),bg:GREEN_BG,fg:GREEN},
             {l:'HEURES DUES',v:fmtH(hDue),bg:BLUE_BG,fg:BLUE},
             {l:'H. SUPP. (mois)',v:(hSupp>=0?'+':'-')+fmtH(Math.abs(hSupp)),bg:sBg,fg:sFg},
-            {l:'VAC. RESTANTES',v:((emp.vac_droit||20)-(emp.vac_pris||0))+' j',bg:ORANGE_BG,fg:[239,159,39]},
+            {l:'VAC. RESTANTES',v:vacLeftOf(emp)+' j',bg:ORANGE_BG,fg:[239,159,39]},
             {l:'JOURS TRAVAILLÉS',v:workedDays+' j',bg:[245,245,250],fg:DARK},
             {l:`SOLDE CUMULÉ (${monthsElapsed} mois)`,v:(cumulativeSupp>=0?'+':'-')+fmtH(Math.abs(cumulativeSupp)),bg:cumBg,fg:cumFg},
           ]
@@ -448,13 +450,13 @@ export default function AdminExport() {
       const recapRows = emps.map(emp => {
         const empLogs = allLogs.filter(l=>l.user_id===emp.id)
         const total = empLogs.reduce((a,l)=>a+(l.net_hours||0), 0)
-        const hDue = emp.h_due||169
+        const hDue = dueOf(emp)
         return [emp.full_name, mkIni(emp.full_name), emp.poste||'—',
-          emp.contract==='heure'?'À l\'heure':'Fixe',
-          fmtH(total), fmtH(hDue),
-          (total-hDue>=0?'+':'')+fmtH(Math.abs(total-hDue)),
-          (emp.vac_droit||20)+' j', (emp.vac_pris||0)+' j',
-          ((emp.vac_droit||20)-(emp.vac_pris||0))+' j']
+          emp.contract==='heure'?'À l\'heure':(hDue===null?'Sans h. fixes':'Fixe'),
+          fmtH(total), hDue===null?'—':fmtH(hDue),
+          hDue===null?'—':(total-hDue>=0?'+':'-')+fmtH(Math.abs(total-hDue)),
+          vacRightOf(emp)+' j', (emp.vac_pris||0)+' j',
+          vacLeftOf(emp)+' j']
       })
 
       doc.autoTable({
@@ -495,8 +497,8 @@ export default function AdminExport() {
 
   const summaries = emps.map(emp => {
     const total = allLogs.filter(l=>l.user_id===emp.id).reduce((a,l)=>a+(l.net_hours||0),0)
-    const hDue  = emp.h_due||169
-    return { ...emp, total, hDue, supp: total-hDue }
+    const hDue  = dueOf(emp)
+    return { ...emp, total, hDue, supp: hDue===null ? null : total-hDue }
   })
 
   return (
@@ -555,9 +557,11 @@ export default function AdminExport() {
                 </div>
                 <div style={{textAlign:'right'}}>
                   <div style={{fontSize:'15px',fontWeight:'800'}}>{fmtH(emp.total)}</div>
-                  <div style={{fontSize:'11px',fontWeight:'700',color:emp.supp>=0?'var(--green)':'var(--red)'}}>
-                    {emp.supp>=0?'+':''}{fmtH(Math.abs(emp.supp))} supp.
-                  </div>
+                  {emp.supp===null
+                    ? <div style={{fontSize:'11px',color:'var(--text3)'}}>sans h. fixes</div>
+                    : <div style={{fontSize:'11px',fontWeight:'700',color:emp.supp>=0?'var(--green)':'var(--red)'}}>
+                        {emp.supp>=0?'+':'-'}{fmtH(Math.abs(emp.supp))} supp.
+                      </div>}
                 </div>
               </div>
             ))}

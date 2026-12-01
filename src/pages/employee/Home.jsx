@@ -465,7 +465,7 @@ export default function EmpHome() {
         {/* Stats */}
         <div className="sg">
           <div className="sc"><div className="sv">{fmtHM(workedMs)}</div><div className="sl">Aujourd'hui</div></div>
-          <div className="sc"><div className="sv">{profile?.h_due||169}h</div><div className="sl">Dues/mois</div></div>
+          <div className="sc"><div className="sv">{profile?.h_due==null?'—':profile.h_due+'h'}</div><div className="sl">{profile?.h_due==null?'Sans h. fixes':'Dues/mois'}</div></div>
         </div>
 
         {/* Raccourcis */}

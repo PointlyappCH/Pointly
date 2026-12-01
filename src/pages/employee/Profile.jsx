@@ -3,6 +3,7 @@ import SheetClose from '../../components/SheetClose'
 import LogoutButton from '../../components/LogoutButton'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
+import { dueOf, vacRightOf, vacLeftOf } from '../../lib/contract'
 import { supabase } from '../../lib/supabase'
 import { format, eachDayOfInterval, startOfMonth, endOfMonth, parseISO } from 'date-fns'
 import { fr } from 'date-fns/locale'
@@ -95,10 +96,11 @@ export default function EmpProfile() {
   }
 
   const period = getCyclePeriod(profile?.cycle)
-  const hDue   = profile?.h_due || 169
-  const supp   = stats.worked - hDue
-  const vacRest = (profile?.vac_droit||20) - (profile?.vac_pris||0)
-  const pct    = Math.min(100, Math.round((stats.worked/hDue)*100))
+  const hDue   = dueOf(profile)          // null = pas d'heures fixes
+  const noDue  = hDue === null || !hDue
+  const supp   = noDue ? 0 : stats.worked - hDue
+  const vacRest = vacLeftOf(profile)
+  const pct    = noDue ? 0 : Math.min(100, Math.round((stats.worked/hDue)*100))
   const ini    = profile?.full_name?.split(' ').filter((_,i)=>i<2).map(p=>p[0]).join('').toUpperCase()||''
 
   return (
@@ -141,7 +143,7 @@ export default function EmpProfile() {
             </div>
             <span style={{fontSize:'11px',color:'var(--text3)'}}>{period.label}</span>
           </div>
-          <div style={{marginBottom:'14px'}}>
+          {!noDue && <div style={{marginBottom:'14px'}}>
             <div style={{display:'flex',justifyContent:'space-between',fontSize:'12px',color:'var(--text2)',fontWeight:'600',marginBottom:'6px'}}>
               <span>{fmtH(stats.worked)} travaillé</span>
               <span>{pct}% · {fmtH(hDue)} dues</span>
@@ -150,24 +152,32 @@ export default function EmpProfile() {
               <div style={{height:'100%',borderRadius:'5px',transition:'width .5s',
                 background:pct>=100?'var(--green)':pct>=80?'var(--orange)':'var(--blue)',width:pct+'%'}}/>
             </div>
-          </div>
+          </div>}
           <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginBottom:'8px'}}>
             <div style={{background:'var(--green-bg)',borderRadius:'var(--rs)',padding:'10px',textAlign:'center'}}>
               <div style={{fontSize:'10px',fontWeight:'700',color:'var(--green-ink)',marginBottom:'3px'}}>TRAVAILLÉ</div>
               <div style={{fontSize:'22px',fontWeight:'800',color:'var(--green-ink)'}}>{fmtH(stats.worked)}</div>
-              <div style={{fontSize:'10px',color:'var(--green-ink)'}}>sur {fmtH(hDue)}</div>
+              <div style={{fontSize:'10px',color:'var(--green-ink)'}}>{noDue ? 'ce mois' : `sur ${fmtH(hDue)}`}</div>
             </div>
+            {noDue ? (
+            <div style={{background:'var(--surface2)',borderRadius:'var(--rs)',padding:'10px',textAlign:'center'}}>
+              <div style={{fontSize:'10px',fontWeight:'700',color:'var(--text2)',marginBottom:'3px'}}>H. SUPP.</div>
+              <div style={{fontSize:'22px',fontWeight:'800',color:'var(--text3)'}}>—</div>
+              <div style={{fontSize:'10px',color:'var(--text3)'}}>pas d'heures fixes</div>
+            </div>
+            ) : (
             <div style={{background:supp>=0?'var(--green-bg)':'var(--red-bg)',borderRadius:'var(--rs)',padding:'10px',textAlign:'center'}}>
               <div style={{fontSize:'10px',fontWeight:'700',color:supp>=0?'var(--green-ink)':'var(--red-ink)',marginBottom:'3px'}}>H. SUPP.</div>
-              <div style={{fontSize:'22px',fontWeight:'800',color:supp>=0?'var(--green)':'var(--red)'}}>{(supp>=0?'+':'')+fmtH(Math.abs(supp))}</div>
+              <div style={{fontSize:'22px',fontWeight:'800',color:supp>=0?'var(--green)':'var(--red)'}}>{(supp>=0?'+':'-')+fmtH(Math.abs(supp))}</div>
               <div style={{fontSize:'10px',color:supp>=0?'var(--green-ink)':'var(--red-ink)'}}>{supp>=0?'ce mois':'à rattraper'}</div>
             </div>
+            )}
           </div>
           <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px'}}>
             <div style={{background:'var(--orange-bg)',borderRadius:'var(--rs)',padding:'10px',textAlign:'center'}}>
               <div style={{fontSize:'10px',fontWeight:'700',color:'var(--orange-ink)',marginBottom:'3px'}}>VAC. REST.</div>
               <div style={{fontSize:'22px',fontWeight:'800',color:'var(--orange-ink)'}}>{vacRest}</div>
-              <div style={{fontSize:'10px',color:'var(--orange-ink)'}}>/ {profile?.vac_droit||20} j</div>
+              <div style={{fontSize:'10px',color:'var(--orange-ink)'}}>/ {vacRightOf(profile)} j</div>
             </div>
             <div style={{background:'var(--bg)',border:'1px solid var(--border)',borderRadius:'var(--rs)',padding:'10px',textAlign:'center'}}>
               <div style={{fontSize:'10px',fontWeight:'700',color:'var(--text2)',marginBottom:'3px'}}>JOURS</div>
@@ -182,9 +192,9 @@ export default function EmpProfile() {
           <div className="card-title">Mon contrat</div>
           {[
             ['Cycle',    {'1-1':'1er → 1er','25-25':'25 → 25','15-15':'15 → 15','20-20':'20 → 20','10-10':'10 → 10'}[profile?.cycle||'1-1']||'1er → 1er'],
-            ['H. dues',  fmtH(hDue)+' / mois'],
+            ['H. dues',  noDue ? 'Pas d\'heures fixes' : fmtH(hDue)+' / mois'],
             ['Contrat',  profile?.contract==='heure'?'À l\'heure':'Fixe mensuel'],
-            ['Vacances', (profile?.vac_droit||20)+' jours / an'],
+            ['Vacances', vacRightOf(profile) ? vacRightOf(profile)+' jours / an' : 'Pas de vacances à suivre'],
           ].map(([l,v])=>(
             <div key={l} style={{display:'flex',justifyContent:'space-between',padding:'8px 0',borderBottom:'1px solid var(--border)'}}>
               <span style={{fontSize:'13px',color:'var(--text2)'}}>{l}</span>
