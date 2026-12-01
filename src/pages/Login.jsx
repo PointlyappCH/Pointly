@@ -3,6 +3,10 @@ import { useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import { supabase } from '../lib/supabase'
 
+// Envoi d'e-mails pas encore branché (il faut un domaine + un service d'envoi).
+// Passer à true une fois Resend configuré dans Supabase : le lien par e-mail reviendra.
+const EMAIL_ENABLED = false
+
 export default function Login() {
   const { signIn } = useAuth()
   const nav = useNavigate()
@@ -72,7 +76,25 @@ export default function Login() {
         </form>
       )}
 
-      {mode === 'forgot' && (
+      {mode === 'forgot' && !EMAIL_ENABLED && (
+        <div className="login-card" style={{width:'100%'}}>
+          <div style={{fontSize:'14px',fontWeight:'700',color:'rgba(255,255,255,.8)',marginBottom:'8px'}}>Mot de passe oublié</div>
+          <div style={{fontSize:'13px',color:'rgba(255,255,255,.6)',lineHeight:'1.55',marginBottom:'6px'}}>
+            Demande à l'administrateur de ton entreprise de réinitialiser ton mot de passe dans Pointly.
+          </div>
+          <div style={{fontSize:'12px',color:'rgba(255,255,255,.4)',lineHeight:'1.5'}}>
+            Il te donnera un mot de passe provisoire ; à la connexion, tu choisiras le tien.
+          </div>
+          <div
+            onClick={() => { setMode('login'); setErr(''); setInfo('') }}
+            style={{textAlign:'center',fontSize:'12px',color:'rgba(255,255,255,.5)',marginTop:'16px',cursor:'pointer'}}
+          >
+            ← Retour à la connexion
+          </div>
+        </div>
+      )}
+
+      {mode === 'forgot' && EMAIL_ENABLED && (
         <form className="login-card" onSubmit={handleForgot} style={{width:'100%'}}>
           <div style={{fontSize:'14px',fontWeight:'700',color:'rgba(255,255,255,.8)',marginBottom:'6px'}}>Mot de passe oublié</div>
           <div style={{fontSize:'12px',color:'rgba(255,255,255,.4)',marginBottom:'14px'}}>
