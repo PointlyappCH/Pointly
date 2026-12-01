@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
+import LogoutButton from '../../components/LogoutButton'
 import {
   format, startOfMonth, endOfMonth, eachDayOfInterval,
   parseISO, getDate, differenceInCalendarMonths
@@ -37,7 +38,7 @@ function fmtH(h){ if(!h&&h!==0)return'—'; const ih=Math.floor(h); const im=Mat
 function fmtTime(ts){ if(!ts)return'—'; return format(parseISO(ts),'HH:mm') }
 
 export default function AdminExport() {
-  const { profile, company } = useAuth()
+  const { profile, company, isFiduciary, signOut } = useAuth()
   const [selMonth, setSelMonth] = useState(new Date().getMonth())
   const [reportScope, setReportScope] = useState('month')
   const [reportSegs, setReportSegs] = useState([])
@@ -473,11 +474,27 @@ export default function AdminExport() {
   return (
     <div className="screen">
       <div className="topbar">
-        <Link to="/admin" style={{textDecoration:'none',color:'var(--text2)'}}><i className="ti ti-arrow-left" style={{fontSize:'22px'}}/></Link>
-        <h1>Export mensuel</h1>
+        {!isFiduciary && <Link to="/admin" style={{textDecoration:'none',color:'var(--text2)'}}><i className="ti ti-arrow-left" style={{fontSize:'22px'}}/></Link>}
+        <h1>{isFiduciary ? (company?.name || 'Export') : 'Export mensuel'}</h1>
+        {isFiduciary && <span className="badge bb">Fiduciaire</span>}
       </div>
 
       <div className="content">
+        {isFiduciary && (
+          <div style={{background:'var(--blue-bg)',borderRadius:'var(--rs)',padding:'12px 14px',fontSize:'13px',color:'var(--blue-ink)',lineHeight:'1.5'}}>
+            <strong>Accès fiduciaire</strong> — consultation et export des heures{company?.fuel_enabled ? ' et du carburant' : ''}.
+            Vous ne pouvez rien modifier ; pour une correction, contactez l'entreprise.
+          </div>
+        )}
+        {isFiduciary && (
+          <Link to="/admin/stats" style={{textDecoration:'none'}}>
+            <div className="card" style={{display:'flex',alignItems:'center',gap:'12px',cursor:'pointer'}}>
+              <i className="ti ti-chart-bar" style={{fontSize:'22px',color:'var(--blue)'}}/>
+              <span style={{flex:1,fontSize:'14px',fontWeight:'700',color:'var(--text)'}}>Statistiques</span>
+              <i className="ti ti-chevron-right" style={{color:'var(--text3)'}}/>
+            </div>
+          </Link>
+        )}
         <div className="card">
           <div className="card-title">Mois à exporter</div>
           <div style={{display:'flex',gap:'6px',flexWrap:'wrap'}}>
@@ -641,6 +658,11 @@ export default function AdminExport() {
 
       </div>
 
+      {isFiduciary ? (
+        <div style={{padding:'0 14px calc(20px + env(safe-area-inset-bottom, 0px))'}}>
+          <LogoutButton onConfirm={signOut}/>
+        </div>
+      ) : (
       <div className="nav">
         <Link to="/admin" style={{textDecoration:'none',flex:1}}><div className="nav-item"><i className="ti ti-layout-dashboard"/>Accueil</div></Link>
         <Link to="/admin/planning" style={{textDecoration:'none',flex:1}}><div className="nav-item"><i className="ti ti-calendar"/>Planning</div></Link>
@@ -648,6 +670,7 @@ export default function AdminExport() {
         <Link to="/admin/chat" style={{textDecoration:'none',flex:1}}><div className="nav-item"><i className="ti ti-message-2"/>Chat</div></Link>
         <Link to="/admin/profile" style={{textDecoration:'none',flex:1}}><div className="nav-item"><i className="ti ti-user-circle"/>Profil</div></Link>
       </div>
+      )}
 
       {toast && <div className="toast">{toast}</div>}
     </div>

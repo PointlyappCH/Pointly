@@ -4,18 +4,18 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 
 export default function AdminProfile() {
-  const { profile, company, signOut, canExport, isAdmin, isModerator } = useAuth()
+  const { profile, company, signOut, canExport, canSeeStats, isAdmin, isModerator } = useAuth()
   const [toast, setToast] = useState('')
   function showToast(msg){ setToast(msg); setTimeout(()=>setToast(''),2800) }
   const ini = profile?.full_name?.split(' ').filter((_,i)=>i<2).map(p=>p[0]).join('').toUpperCase()||''
 
   const shortcuts = [
     { to:'/admin/today',       icon:'ti-users',          color:'var(--green-bg)',  ic:'var(--green)',  title:"Qui travaille aujourd'hui", sub:'Vue live de l\'équipe', show:true },
-    { to:'/admin/stats',       icon:'ti-chart-bar',      color:'var(--blue-bg)',   ic:'var(--blue)',   title:'Statistiques',              sub:'Heures, présence, secteurs', show:true },
+    { to:'/admin/stats',       icon:'ti-chart-bar',      color:'var(--blue-bg)',   ic:'var(--blue)',   title:'Statistiques',              sub:'Heures, présence, secteurs', show:canSeeStats },
     { to:'/admin/corrections', icon:'ti-pencil',         color:'var(--red-bg)',    ic:'var(--red)',    title:'Corrections d\'heures',     sub:'Corriger les pointages', show:true },
     { to:'/admin/export',      icon:'ti-file-type-pdf',  color:'var(--red-bg)',    ic:'var(--red)',    title:'Export PDF officiel',       sub:'Feuille d\'heures mensuelle', show:canExport },
     { to:'/admin/exchanges',   icon:'ti-arrows-exchange',color:'var(--orange-bg)', ic:'var(--orange)', title:'Échanges d\'horaires',      sub:'Valider les demandes', show:true },
-    { to:'/admin/settings',    icon:'ti-settings',       color:'var(--blue-bg)',   ic:'var(--blue)',   title:'Réglages',                  sub:'Entreprise, postes, couleurs', show:isAdmin },
+    { to:'/admin/settings',    icon:'ti-settings',       color:'var(--blue-bg)',   ic:'var(--blue)',   title:'Réglages',                  sub:'Entreprise, thème, carburant, accès', show:isAdmin },
   ].filter(s=>s.show)
 
   return (

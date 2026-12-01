@@ -9,7 +9,7 @@ export default function AdminSettings() {
   const [toast, setToast]   = useState('')
   const [loading, setLoading] = useState(false)
   const [form, setForm] = useState({
-    name: '', sector: 'Restauration', pause_mode: 'managed', brand_color: '#3E7A83', theme: 'classic', sectors_enabled: false, sector_input_mode: 'free', require_daily_code: true, fuel_enabled: false, fuel_source_mode: 'tank'
+    name: '', sector: 'Restauration', pause_mode: 'managed', brand_color: '#3E7A83', theme: 'classic', stats_visibility: 'admin', sectors_enabled: false, sector_input_mode: 'free', require_daily_code: true, fuel_enabled: false, fuel_source_mode: 'tank'
   })
   const [postes, setPostes] = useState([])
   const [zones, setZones] = useState([])
@@ -37,6 +37,7 @@ export default function AdminSettings() {
         pause_mode:  company.pause_mode || 'managed',
         brand_color: (company.brand_color && company.brand_color.toUpperCase()!=='#1A1A2E') ? company.brand_color : '#3E7A83',
         theme:       company.theme || 'classic',
+        stats_visibility: company.stats_visibility || 'admin',
         sectors_enabled: company.sectors_enabled || false,
         sector_input_mode: company.sector_input_mode || 'free',
         require_daily_code: company.require_daily_code !== false,
@@ -168,7 +169,7 @@ export default function AdminSettings() {
     if (!company) return
     setLoading(true)
     const { error } = await supabase.from('companies')
-      .update({ name: form.name, sector: form.sector, pause_mode: form.pause_mode, brand_color: form.brand_color, theme: form.theme, sectors_enabled: form.sectors_enabled, sector_input_mode: form.sector_input_mode, require_daily_code: form.require_daily_code, fuel_enabled: form.fuel_enabled, fuel_source_mode: form.fuel_source_mode })
+      .update({ name: form.name, sector: form.sector, pause_mode: form.pause_mode, brand_color: form.brand_color, theme: form.theme, stats_visibility: form.stats_visibility, sectors_enabled: form.sectors_enabled, sector_input_mode: form.sector_input_mode, require_daily_code: form.require_daily_code, fuel_enabled: form.fuel_enabled, fuel_source_mode: form.fuel_source_mode })
       .eq('id', company.id)
     setLoading(false)
     if (error) { showToast('Erreur : '+error.message); return }
@@ -274,6 +275,21 @@ export default function AdminSettings() {
           </div>
         </div>
         )}
+
+        {/* Qui voit les statistiques */}
+        <div className="card">
+          <div className="card-title">Qui voit les statistiques ?</div>
+          {[
+            {k:'admin', title:"L'admin et la fiduciaire", sub:"Les heures de l'équipe restent confidentielles"},
+            {k:'all',   title:"Toute l'équipe", sub:"Chacun peut ouvrir les statistiques depuis son profil"},
+          ].map(o=>(
+            <div key={o.k} onClick={()=>setForm(f=>({...f,stats_visibility:o.k}))}
+              style={{border:`2px solid ${form.stats_visibility===o.k?'var(--accent)':'var(--border)'}`,borderRadius:'var(--rs)',padding:'12px',cursor:'pointer',marginBottom:'8px',transition:'border-color .15s'}}>
+              <div style={{fontSize:'14px',fontWeight:'700'}}>{o.title}</div>
+              <div style={{fontSize:'12px',color:'var(--text2)',marginTop:'2px'}}>{o.sub}</div>
+            </div>
+          ))}
+        </div>
 
         {/* Pause repas */}
         <div className="card">

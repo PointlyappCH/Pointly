@@ -15,6 +15,7 @@ export default function AdminTeam() {
   const [confirmDelete, setConfirmDelete] = useState(null)
   const [showArchived, setShowArchived] = useState(false)
   const [archived, setArchived] = useState([])
+  const [fiduTarget, setFiduTarget] = useState(null)   // personne à nommer / retirer fiduciaire
   const [newPwd, setNewPwd]   = useState('')
   const [inviteEmp, setInviteEmp] = useState(null)
   const [toast, setToast]     = useState('')
@@ -35,7 +36,7 @@ export default function AdminTeam() {
   async function loadAll() {
     if (!company) return
     const [{ data:e },{ data:p }] = await Promise.all([
-      supabase.from('profiles').select('*').eq('company_id', company.id).eq('role','employee').order('full_name'),
+      supabase.from('profiles').select('*').eq('company_id', company.id).in('role',['employee','moderator','fiduciary']).order('full_name'),
       supabase.from('postes').select('*').eq('company_id', company.id).order('name'),
     ])
     setEmps((e||[]).filter(x => !x.archived_at)); setArchived((e||[]).filter(x => x.archived_at)); setPostes(p||[])
@@ -122,6 +123,21 @@ export default function AdminTeam() {
     loadAll()
   }
 
+  // Nommer (ou retirer) la fiduciaire : elle n'a alors accès qu'à l'export des heures
+  // et du carburant, en lecture seule (règles appliquées par la base).
+  async function toggleFiduciary() {
+    if (!fiduTarget) return
+    const makeFidu = fiduTarget.role !== 'fiduciary'
+    setLoading(true)
+    const { error } = await supabase.from('profiles')
+      .update({ role: makeFidu ? 'fiduciary' : 'employee' }).eq('id', fiduTarget.id)
+    setLoading(false)
+    if (error) { showToast('Erreur : '+error.message); return }
+    showToast(makeFidu ? `${fiduTarget.full_name} est fiduciaire ✅` : `${fiduTarget.full_name} redevient employé ✅`)
+    setFiduTarget(null)
+    loadAll()
+  }
+
   async function reactivateEmployee(emp) {
     const { error } = await supabase.from('profiles').update({ archived_at: null }).eq('id', emp.id)
     if (error) { showToast('Erreur : '+error.message); return }
@@ -183,6 +199,7 @@ export default function AdminTeam() {
             <select className="if" value={form.role||'employee'} onChange={set('role')} style={{cursor:'pointer'}}>
               <option value="employee">Employé</option>
               <option value="moderator">Modérateur — accès planning + équipe, sans export heures</option>
+              <option value="fiduciary">Fiduciaire — export des heures et du carburant, lecture seule</option>
             </select>
           </div>
         </>}
@@ -415,6 +432,7 @@ export default function AdminTeam() {
                 <span className="badge" style={{background:'var(--orange-bg)',color:'var(--orange-ink)'}}>{(profileEmp.vac_droit||20)-(profileEmp.vac_pris||0)} j vac.</span>
                 <span className="badge" style={{background:'#F0F0F8',color:'#555'}}>{cycleLbl(profileEmp.cycle)}</span>
                 {profileEmp.role==='moderator' && <span className="badge" style={{background:'var(--orange-bg)',color:'var(--orange-ink)'}}>Modérateur</span>}
+                {profileEmp.role==='fiduciary' && <span className="badge bb">Fiduciaire</span>}
               </div>
             </div>
 
@@ -437,6 +455,10 @@ export default function AdminTeam() {
                   <i className="ti ti-clock-check"/>Voir / corriger ses heures
                 </button>
               </Link>
+              <button className="btn btn-s" style={{justifyContent:'flex-start',gap:'10px'}}
+                onClick={()=>{ setFiduTarget(profileEmp); setProfileEmp(null) }}>
+                <i className="ti ti-calculator"/>{profileEmp.role==='fiduciary' ? 'Retirer le rôle fiduciaire' : 'Nommer fiduciaire'}
+              </button>
               <button className="btn btn-s" style={{justifyContent:'flex-start',gap:'10px',color:'var(--red)',borderColor:'var(--red-bg)'}}
                 onClick={()=>{ setConfirmDelete(profileEmp); setProfileEmp(null) }}>
                 <i className="ti ti-archive"/>Archiver l'employé
@@ -556,6 +578,33 @@ Connecte-toi et change ton mot de passe dans ton profil !`}
               <i className="ti ti-key"/>Générer le nouveau mot de passe
             </button>
             <button className="btn btn-s" style={{marginTop:'8px'}} onClick={()=>setResetEmp(null)}>Annuler</button>
+          </div>
+        </div>
+      )}
+
+      {/* ── MODAL FIDUCIAIRE ── */}
+      {fiduTarget && (
+        <div className="modal-bg" onClick={()=>setFiduTarget(null)}>
+          <div className="ms" onClick={e=>e.stopPropagation()}>
+            <div className="mh"/><SheetClose/>
+            <div style={{textAlign:'center',padding:'8px 0 14px'}}>
+              <div style={{width:'56px',height:'56px',borderRadius:'50%',background:'var(--blue-bg)',display:'flex',alignItems:'center',justifyContent:'center',margin:'0 auto 14px'}}>
+                <i className="ti ti-calculator" style={{fontSize:'26px',color:'var(--blue)'}}/>
+              </div>
+              <div style={{fontSize:'18px',fontWeight:'800',marginBottom:'6px'}}>
+                {fiduTarget.role==='fiduciary' ? `Retirer le rôle fiduciaire à ${fiduTarget.full_name} ?` : `Nommer ${fiduTarget.full_name} fiduciaire ?`}
+              </div>
+              <div style={{fontSize:'13px',color:'var(--text2)',lineHeight:'1.6'}}>
+                {fiduTarget.role==='fiduciary'
+                  ? "Elle redeviendra une employée normale et n'aura plus accès à l'export."
+                  : <>En se connectant, elle arrivera directement sur l'<strong>export des heures{company?.fuel_enabled?' et du carburant':''}</strong>.<br/>
+                     Elle ne pourra <strong>rien modifier</strong>, ne pointera pas et ne verra ni le planning ni le chat.</>}
+              </div>
+            </div>
+            <button className="btn btn-p" onClick={toggleFiduciary} disabled={loading}>
+              <i className="ti ti-check"/>{loading ? '…' : (fiduTarget.role==='fiduciary' ? 'Oui, retirer' : 'Oui, nommer fiduciaire')}
+            </button>
+            <button className="btn btn-s" style={{marginTop:'8px'}} onClick={()=>setFiduTarget(null)}>Annuler</button>
           </div>
         </div>
       )}

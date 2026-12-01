@@ -24,10 +24,12 @@ import EmpChat            from './pages/employee/Chat'
 import EmpProfile         from './pages/employee/Profile'
 import EmpExchanges       from './pages/employee/Exchanges'
 
-function ProtectedRoute({ children, requireAdmin, requireManager }) {
+function ProtectedRoute({ children, requireAdmin, requireManager, allowFiduciary }) {
   const { user, profile, loading } = useAuth()
   if (loading) return <div className="loading-screen"><div className="spinner"/></div>
   if (!user)   return <Navigate to="/login" replace />
+  // La fiduciaire n'a accès qu'à son espace d'export
+  if (profile?.role === 'fiduciary' && !allowFiduciary) return <Navigate to="/fiduciaire" replace />
   // Admin seulement
   if (requireAdmin && profile?.role !== 'admin') return <Navigate to="/emp" replace />
   // Admin ou Modérateur
@@ -35,10 +37,24 @@ function ProtectedRoute({ children, requireAdmin, requireManager }) {
   return children
 }
 
+// Statistiques : selon le réglage de l'entreprise (admin + fiduciaire, ou toute l'équipe)
+function StatsRoute() {
+  const { canSeeStats } = useAuth()
+  if (!canSeeStats) return <Navigate to="/" replace />
+  return <AdminStats />
+}
+
+function FiduRoute() {
+  const { profile } = useAuth()
+  if (profile?.role !== 'fiduciary') return <Navigate to="/" replace />
+  return <AdminExport />
+}
+
 function RootRedirect() {
   const { user, profile, loading } = useAuth()
   if (loading) return <div className="loading-screen"><div className="spinner"/></div>
   if (!user)   return <Navigate to="/login" replace />
+  if (profile?.role === 'fiduciary') return <Navigate to="/fiduciaire" replace />
   if (profile?.role === 'admin' || profile?.role === 'moderator') return <Navigate to="/admin" replace />
   return <Navigate to="/emp" replace />
 }
@@ -64,10 +80,13 @@ export default function App() {
           <Route path="/admin/exchanges"   element={<ProtectedRoute requireManager><AdminExchanges /></ProtectedRoute>} />
           <Route path="/admin/settings"    element={<ProtectedRoute requireManager><AdminSettings /></ProtectedRoute>} />
           <Route path="/admin/today"       element={<ProtectedRoute requireManager><AdminToday /></ProtectedRoute>} />
-          <Route path="/admin/stats"       element={<ProtectedRoute requireManager><AdminStats /></ProtectedRoute>} />
+          <Route path="/admin/stats"       element={<ProtectedRoute allowFiduciary><StatsRoute /></ProtectedRoute>} />
 
           {/* Admin SEULEMENT — export heures */}
           <Route path="/admin/export"      element={<ProtectedRoute requireAdmin><AdminExport /></ProtectedRoute>} />
+
+          {/* Fiduciaire — lecture seule : export des heures et du carburant */}
+          <Route path="/fiduciaire"        element={<ProtectedRoute allowFiduciary><FiduRoute /></ProtectedRoute>} />
 
           {/* Employé */}
           <Route path="/emp"              element={<ProtectedRoute><EmpHome /></ProtectedRoute>} />

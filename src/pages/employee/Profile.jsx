@@ -35,7 +35,7 @@ const COLOR_PAIRS = [
 ]
 
 export default function EmpProfile() {
-  const { profile, company, signOut, refreshProfile } = useAuth()
+  const { profile, company, signOut, refreshProfile, canSeeStats } = useAuth()
   const [stats, setStats]     = useState({ worked:0, days:0, logs:[] })
   const [showEdit, setShowEdit] = useState(false)
   const [showPwd,  setShowPwd]  = useState(false)
@@ -214,6 +214,17 @@ export default function EmpProfile() {
               </div>
             ))}
           </div>
+        )}
+
+        {/* Statistiques de l'équipe — si l'admin les a ouvertes à tous */}
+        {canSeeStats && (
+          <Link to="/admin/stats" style={{textDecoration:'none'}}>
+            <div className="card" style={{display:'flex',alignItems:'center',gap:'12px',cursor:'pointer'}}>
+              <i className="ti ti-chart-bar" style={{fontSize:'22px',color:'var(--blue)'}}/>
+              <span style={{flex:1,fontSize:'14px',fontWeight:'700',color:'var(--text)'}}>Statistiques de l'équipe</span>
+              <i className="ti ti-chevron-right" style={{color:'var(--text3)'}}/>
+            </div>
+          </Link>
         )}
 
         {/* Déconnexion */}

@@ -128,14 +128,17 @@ export function AuthProvider({ children }) {
   const isAdmin     = profile?.role === 'admin'
   const isModerator = profile?.role === 'moderator'
   const isEmployee  = profile?.role === 'employee'
+  const isFiduciary = profile?.role === 'fiduciary' // lecture seule : export des heures et du carburant
   const canManage   = isAdmin || isModerator  // peut gérer planning, équipe, etc.
-  const canExport   = isAdmin                 // SEUL l'admin peut exporter les heures
+  const canExport   = isAdmin || isFiduciary  // l'admin et la fiduciaire peuvent exporter
+  // Statistiques : toujours l'admin et la fiduciaire ; toute l'équipe si l'admin l'a choisi
+  const canSeeStats = isAdmin || isFiduciary || company?.stats_visibility === 'all'
 
   return (
     <AuthContext.Provider value={{
       user, profile, company, loading,
       signIn, signOut, registerCompany, addEmployee, updateEmployee, refreshProfile,
-      isAdmin, isModerator, isEmployee, canManage, canExport,
+      isAdmin, isModerator, isEmployee, isFiduciary, canManage, canExport, canSeeStats,
       initials: profile ? mkIni(profile.full_name) : '',
     }}>
       {children}

@@ -38,7 +38,9 @@ const PERIODS = [
 ]
 
 export default function AdminStats() {
-  const { company } = useAuth()
+  const { company, profile } = useAuth()
+  const isManager = profile?.role === 'admin' || profile?.role === 'moderator'
+  const backTo = profile?.role === 'fiduciary' ? '/fiduciaire' : isManager ? '/admin' : '/emp/profile'
 
   const [period, setPeriod] = useState('week')
   const [cursor, setCursor] = useState(new Date())
@@ -211,7 +213,7 @@ export default function AdminStats() {
   return (
     <div className="screen">
       <div className="topbar">
-        <Link to="/admin" style={{ textDecoration: 'none', color: 'var(--text2)' }}>
+        <Link to={backTo} style={{ textDecoration: 'none', color: 'var(--text2)' }}>
           <i className="ti ti-arrow-left" style={{ fontSize: '22px' }} />
         </Link>
         <h1>Statistiques</h1>
@@ -336,6 +338,7 @@ export default function AdminStats() {
 
       </div>
 
+      {isManager && (
       <div className="nav">
         <Link to="/admin" style={{ textDecoration: 'none', flex: 1 }}>
           <div className="nav-item"><i className="ti ti-layout-dashboard" />Accueil</div>
@@ -353,6 +356,7 @@ export default function AdminStats() {
           <div className="nav-item"><i className="ti ti-user-circle" />Profil</div>
         </Link>
       </div>
+      )}
     </div>
   )
 }
