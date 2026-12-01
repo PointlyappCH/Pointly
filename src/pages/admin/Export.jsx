@@ -218,15 +218,11 @@ export default function AdminExport() {
     setGenerating(true)
     showToast('Chargement jsPDF…')
 
-    if (!window.jspdf) {
-      await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js')
-      await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js')
-    }
+    const jsPDF = await loadPdf()
 
     const skipped = []
 
     try {
-      const { jsPDF } = window.jspdf
       const doc = new jsPDF({ orientation:'landscape', unit:'mm', format:'a4' })
       const W=297, lm=12, uw=W-lm*2
       const co = company?.name||'Mon entreprise'
@@ -265,8 +261,8 @@ export default function AdminExport() {
           doc.setTextColor(136,136,136); doc.setFont('helvetica','normal'); doc.setFontSize(8)
           doc.text(`Période du ${format(period.start,'dd/MM/yyyy')} au ${format(period.end,'dd/MM/yyyy')}  ·  Généré le ${genDate}`, W/2, 22.5, {align:'center'})
 
-          doc.setFillColor(...BLUE_BG); doc.rect(lm,25,uw,14,'F')
-          doc.setDrawColor(...BLUE); doc.rect(lm,25,uw,14,'S')
+          doc.setFillColor(...BLUE_BG); doc.rect(lm,25,uw,19,'F')
+          doc.setDrawColor(...BLUE); doc.rect(lm,25,uw,19,'S')
           const cw4=uw/4
           const inf1=[['Employé',emp.full_name],['Fonction',emp.poste||'—'],['Contrat',emp.contract==='heure'?'À l\'heure':'Fixe mensuel'],['Rapports de service',(emp.hire_date?format(new Date(emp.hire_date),'dd/MM/yyyy'):'—')+(emp.end_date?' au '+format(new Date(emp.end_date),'dd/MM/yyyy'):'')]]
           inf1.forEach(([lbl,val],i) => {
@@ -277,8 +273,8 @@ export default function AdminExport() {
           const inf2=[['H. dues/mois',dueOf(emp)===null?'Pas fixes':fmtH(dueOf(emp))],['Vacances droit',vacRightOf(emp)+' j'],['Vacances pris',(emp.vac_pris||0)+' j'],['Vacances rest.',vacLeftOf(emp)+' j']]
           inf2.forEach(([lbl,val],i) => {
             const x=lm+i*cw4+3
-            doc.setTextColor(100,100,130); doc.setFont('helvetica','bold'); doc.setFontSize(6.5); doc.text(lbl,x,37.5)
-            doc.setTextColor(...DARK); doc.setFont('helvetica','normal'); doc.setFontSize(8); doc.text(val,x,41)
+            doc.setTextColor(100,100,130); doc.setFont('helvetica','bold'); doc.setFontSize(6.5); doc.text(lbl,x,38)
+            doc.setTextColor(...DARK); doc.setFont('helvetica','normal'); doc.setFontSize(8); doc.text(val,x,41.8)
           })
 
           const cw=[18,16,18,16,16,14,14,16,0]
@@ -350,7 +346,7 @@ export default function AdminExport() {
           }
 
           doc.autoTable({
-            startY:43,
+            startY:47,
             head:[['DATE','ARRIVÉE','DÉB.PAUSE','FIN PAUSE','DÉPART','PAUSE','HEURES NET','MODIFIÉ','OBSERVATIONS']],
             body:rows.map(r=>r.v),
             columnStyles:Object.fromEntries(cw.map((w,i)=>([i,{cellWidth:w,halign:i===8?'left':'center'}]))),
@@ -486,11 +482,12 @@ export default function AdminExport() {
     setGenerating(false)
   }
 
-  function loadScript(src) {
-    return new Promise((res,rej) => {
-      const s=document.createElement('script'); s.src=src
-      s.onload=res; s.onerror=rej; document.head.appendChild(s)
-    })
+  // jsPDF est intégré à l'app (plus de téléchargement depuis un site externe)
+  // et chargé seulement au moment d'exporter.
+  async function loadPdf() {
+    const [{ jsPDF }, { applyPlugin }] = await Promise.all([import('jspdf'), import('jspdf-autotable')])
+    applyPlugin(jsPDF)
+    return jsPDF
   }
 
   function mkIni(name=''){ const p=name.trim().split(' '); return((p[0]||'').substring(0,2)+(p[1]||'').substring(0,1)).toUpperCase() }
@@ -714,13 +711,9 @@ export default function AdminExport() {
   )
 
   async function generateReport() {
-    if (!window.jspdf) {
-      await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js')
-      await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js')
-    }
+    const jsPDF = await loadPdf()
     setGenerating(true)
     try {
-      const { jsPDF } = window.jspdf
       const doc = new jsPDF({ orientation:'landscape', unit:'mm', format:'a4' })
       const W=297, lm=12, uw=W-lm*2
       const co = company?.name||'Mon entreprise'
@@ -790,13 +783,9 @@ export default function AdminExport() {
   }
 
   async function generateFuelPDF() {
-    if (!window.jspdf) {
-      await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js')
-      await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js')
-    }
+    const jsPDF = await loadPdf()
     setGenerating(true)
     try {
-      const { jsPDF } = window.jspdf
       const doc = new jsPDF({ orientation:'landscape', unit:'mm', format:'a4' })
       const W=297, H=210, lm=12, uw=W-lm*2
       const co = company?.name||'Mon entreprise'

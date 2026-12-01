@@ -85,7 +85,7 @@ export default function EmpProfile() {
 
   async function changePassword() {
     setPwdErr('')
-    if (pwdForm.newPwd.length < 6) { setPwdErr('Minimum 6 caractères'); return }
+    if (pwdForm.newPwd.length < 8) { setPwdErr('Minimum 8 caractères'); return }
     if (pwdForm.newPwd !== pwdForm.confirm) { setPwdErr('Les mots de passe ne correspondent pas'); return }
     setLoading(true)
     const { error } = await supabase.auth.updateUser({ password: pwdForm.newPwd })
@@ -296,7 +296,7 @@ export default function EmpProfile() {
             {pwdErr && <div className="err-bar" style={{marginBottom:'12px'}}>{pwdErr}</div>}
             <div style={{display:'flex',flexDirection:'column',gap:'10px',marginBottom:'16px'}}>
               <div className="iw"><div className="il">Nouveau mot de passe</div>
-                <input className="if" type="password" value={pwdForm.newPwd} onChange={e=>setPwdForm(f=>({...f,newPwd:e.target.value}))} placeholder="Min. 6 caractères"/>
+                <input className="if" type="password" value={pwdForm.newPwd} onChange={e=>setPwdForm(f=>({...f,newPwd:e.target.value}))} placeholder="Min. 8 caractères"/>
               </div>
               <div className="iw"><div className="il">Confirmer</div>
                 <input className="if" type="password" value={pwdForm.confirm} onChange={e=>setPwdForm(f=>({...f,confirm:e.target.value}))} placeholder="Répéter"/>

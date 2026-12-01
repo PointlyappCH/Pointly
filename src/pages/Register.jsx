@@ -18,13 +18,18 @@ export default function Register() {
     e.preventDefault()
     setErr('')
     if (form.password !== form.password2) { setErr('Les mots de passe ne correspondent pas'); return }
-    if (form.password.length < 6) { setErr('Mot de passe trop court (min 6 caractères)'); return }
+    if (form.password.length < 8) { setErr('Mot de passe trop court (min 8 caractères)'); return }
     setLoading(true)
     try {
       await registerCompany({ ...form, sector, pauseMode })
       nav('/')
     } catch (e) {
-      setErr(e.message || 'Erreur lors de la création du compte')
+      const m = e.message || ''
+      setErr(/signups? not allowed|signup.*disabled/i.test(m)
+        ? "Les inscriptions sont fermées pour le moment. Contactez-nous pour créer votre entreprise sur Pointly."
+        : /already registered|already exists/i.test(m) ? 'Cette adresse e-mail a déjà un compte. Connectez-vous.'
+        : /password/i.test(m) && /least|short|weak/i.test(m) ? 'Mot de passe trop faible : 8 caractères minimum.'
+        : (m || 'Erreur lors de la création du compte'))
     } finally {
       setLoading(false)
     }
@@ -62,7 +67,7 @@ export default function Register() {
             <div className="iw"><div className="il">Nom de l'entreprise</div><input className="if" placeholder="Café du Lac" value={form.companyName} onChange={set('companyName')} required/></div>
             <div className="iw"><div className="il">Votre nom complet</div><input className="if" placeholder="Sophie Martin" value={form.fullName} onChange={set('fullName')} required/></div>
             <div className="iw"><div className="il">Email</div><input className="if" type="email" placeholder="sophie@cafedulac.ch" value={form.email} onChange={set('email')} required/></div>
-            <div className="iw"><div className="il">Mot de passe</div><input className="if" type="password" placeholder="Min. 6 caractères" value={form.password} onChange={set('password')} required/></div>
+            <div className="iw"><div className="il">Mot de passe</div><input className="if" type="password" placeholder="Min. 8 caractères" value={form.password} onChange={set('password')} required/></div>
             <div className="iw"><div className="il">Confirmer</div><input className="if" type="password" placeholder="Répéter" value={form.password2} onChange={set('password2')} required/></div>
           </div>
         )}
