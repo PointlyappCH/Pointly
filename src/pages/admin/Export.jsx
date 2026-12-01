@@ -61,7 +61,8 @@ export default function AdminExport() {
         .eq('company_id', company.id)
         .gte('log_date', fmt(start)).lte('log_date', fmt(end)),
     ])
-    setEmps(e||[])
+    // Les employés archivés restent dans l'export s'ils ont des heures sur la période
+    setEmps((e||[]).filter(x => !x.archived_at || (l||[]).some(log => log.user_id === x.id)))
     setAllLogs(l||[])
   }
 
@@ -114,15 +115,22 @@ export default function AdminExport() {
         if (!map[k]) map[k] = { vehicle: k, unit: f.meter_unit, fills: [], liters: 0 }
         map[k].fills.push(f); map[k].liters += Number(f.liters || 0)
       })
+      // Km et heures : valeurs dédiées, ou ancien compteur unique selon son unité
+      const kmOf = f => f.km_value ?? (f.meter_unit === 'km' ? f.meter_value : null)
+      const hOf  = f => f.hours_value ?? (f.meter_unit === 'h' ? f.meter_value : null)
+      // Écart de compteur entre premier et dernier relevé, et consommation sur les pleins suivants
+      function usageOf(fills, get) {
+        const w = fills.filter(f => get(f) != null)
+        if (w.length < 2) return { usage: null, conso: null }
+        const usage = get(w[w.length-1]) - get(w[0])
+        const lit = w.slice(1).reduce((a,f)=>a+Number(f.liters||0),0)
+        return { usage, conso: usage > 0 ? lit / usage : null }
+      }
       const vehicles = Object.values(map).map(v => {
-        const withMeter = v.fills.filter(f => f.meter_value != null)
-        let usage = null, conso = null
-        if (withMeter.length >= 2) {
-          usage = withMeter[withMeter.length-1].meter_value - withMeter[0].meter_value
-          const litersAfterFirst = withMeter.slice(1).reduce((a,f)=>a+Number(f.liters||0),0)
-          if (usage > 0) conso = v.unit === 'km' ? litersAfterFirst / usage * 100 : litersAfterFirst / usage
-        }
-        return { ...v, count: v.fills.length, usage, conso }
+        const k = usageOf(v.fills, kmOf), h = usageOf(v.fills, hOf)
+        return { ...v, count: v.fills.length,
+          kmUsage: k.usage, kmConso: k.conso != null ? k.conso * 100 : null,
+          hUsage: h.usage, hConso: h.conso }
       }).sort((a,b) => b.liters - a.liters)
       return {
         ...g, vehicles, tankLogs,
@@ -601,8 +609,10 @@ export default function AdminExport() {
                       <div style={{fontSize:'14px',fontWeight:'700'}}>{v.vehicle}</div>
                       <div style={{fontSize:'11px',color:'var(--text3)'}}>
                         {v.count} plein{v.count>1?'s':''}
-                        {v.usage!=null && ` · ${fmtL(v.usage)} ${v.unit}`}
-                        {v.conso!=null && ` · ≈ ${fmtL(v.conso)} ${v.unit==='km'?'L/100 km':'L/h'}`}
+                        {v.kmUsage!=null && ` · ${fmtL(v.kmUsage)} km`}
+                        {v.hUsage!=null && ` · ${fmtL(v.hUsage)} h`}
+                        {v.kmConso!=null && ` · ≈ ${fmtL(v.kmConso)} L/100 km`}
+                        {v.hConso!=null && ` · ≈ ${fmtL(v.hConso)} L/h`}
                       </div>
                     </div>
                     <span style={{fontSize:'14px',fontWeight:'800',fontFamily:'var(--mono)'}}>{fmtL(v.liters)} L</span>
@@ -752,19 +762,20 @@ export default function AdminExport() {
           format(parseISO(f.filled_at),'HH:mm'),
           f.profiles?.full_name || '—',
           f.kind==='tank' ? 'CITERNE — remplissage' : (f.source==='station' ? `${f.vehicle_name} (station-service)` : f.vehicle_name),
-          f.meter_value!=null ? `${fmtL(f.meter_value)} ${unit(f.meter_unit)}` : '—',
+          (f.km_value ?? (f.meter_unit==='km' ? f.meter_value : null)) != null ? fmtL(f.km_value ?? f.meter_value) : '—',
+          (f.hours_value ?? (f.meter_unit==='h' ? f.meter_value : null)) != null ? fmtL(f.hours_value ?? f.meter_value) : '—',
           fmtL(f.liters),
           f.pump_total!=null ? fmtL(f.pump_total) : '—',
           f.remark || '',
         ])
         doc.autoTable({
           startY: 30,
-          head: [['DATE','HEURE','EMPLOYÉ','VÉHICULE / MACHINE','COMPTEUR','LITRES','INDEX POMPE (L)','REMARQUE']],
+          head: [['DATE','HEURE','EMPLOYÉ','VÉHICULE / MACHINE','KM','HEURES MACH.','LITRES','INDEX POMPE (L)','REMARQUE']],
           body: rows,
           headStyles:{ fillColor:MID, textColor:[255,255,255], fontStyle:'bold', fontSize:8 },
           bodyStyles:{ fontSize:8.5, cellPadding:2.5 },
           alternateRowStyles:{ fillColor:[248,248,252] },
-          columnStyles:{ 4:{halign:'right'}, 5:{halign:'right', fontStyle:'bold'}, 6:{halign:'right'}, 7:{cellWidth:60} },
+          columnStyles:{ 4:{halign:'right'}, 5:{halign:'right'}, 6:{halign:'right', fontStyle:'bold'}, 7:{halign:'right'}, 8:{cellWidth:55} },
           margin:{ left:lm, right:lm },
           didParseCell: d => {
             // Les remplissages de citerne ressortent en orange clair
@@ -775,13 +786,14 @@ export default function AdminExport() {
         // Synthèse par véhicule
         doc.autoTable({
           startY: doc.lastAutoTable.finalY + 8,
-          head: [[`SYNTHÈSE ${g.name.toUpperCase()}`,'PLEINS','LITRES','PARCOURU','CONSOMMATION INDICATIVE']],
+          head: [[`SYNTHÈSE ${g.name.toUpperCase()}`,'PLEINS','LITRES','KM PARCOURUS','HEURES MACHINE','CONSOMMATION INDICATIVE']],
           body: [
             ...g.vehicles.map(v => [v.vehicle, String(v.count), fmtL(v.liters),
-              v.usage!=null ? `${fmtL(v.usage)} ${unit(v.unit)}` : '—',
-              v.conso!=null ? `${fmtL(v.conso)} ${v.unit==='km'?'L/100 km':'L/h'}` : '—']),
-            ['TOTAL VÉHICULES', String(g.vehicleCount), fmtL(g.vehicleLiters), '', ''],
-            ...(g.tankLogs.length ? [['LIVRÉ DANS LA CITERNE', String(g.tankLogs.length), fmtL(g.tankLiters), '', '']] : []),
+              v.kmUsage!=null ? `${fmtL(v.kmUsage)} km` : '—',
+              v.hUsage!=null ? `${fmtL(v.hUsage)} h` : '—',
+              [v.kmConso!=null && `${fmtL(v.kmConso)} L/100 km`, v.hConso!=null && `${fmtL(v.hConso)} L/h`].filter(Boolean).join(' · ') || '—']),
+            ['TOTAL VÉHICULES', String(g.vehicleCount), fmtL(g.vehicleLiters), '', '', ''],
+            ...(g.tankLogs.length ? [['LIVRÉ DANS LA CITERNE', String(g.tankLogs.length), fmtL(g.tankLiters), '', '', '']] : []),
           ],
           headStyles:{ fillColor:ORANGE, textColor:[255,255,255], fontStyle:'bold', fontSize:8 },
           bodyStyles:{ fontSize:9, cellPadding:3 },
@@ -817,13 +829,15 @@ export default function AdminExport() {
     const label = MONTHS[selMonth]+' '+year
     const num = n => n==null ? '' : String(n).replace('.', ',')
     const clean = t => (t||'').replace(/[;\n\r]/g,' ')
-    const lines = ['﻿Entreprise;Mois;Date;Heure;Employé;Carburant;Type;Provenance;Véhicule;Compteur;Unité;Litres;Index pompe (L);Remarque']
+    const lines = ['﻿Entreprise;Mois;Date;Heure;Employé;Carburant;Type;Provenance;Véhicule;Km;Heures machine;Litres;Index pompe (L);Remarque']
     fuelLogs.forEach(f => {
       lines.push([co,label,format(parseISO(f.filled_at),'dd/MM/yyyy'),format(parseISO(f.filled_at),'HH:mm'),
         clean(f.profiles?.full_name),clean(f.fuel_type_name),
         f.kind==='tank'?'Remplissage citerne':'Plein véhicule',
         f.kind==='tank'?'':(f.source==='station'?'Station-service':'Citerne'),
-        clean(f.vehicle_name),num(f.meter_value),f.kind==='tank'?'':(f.meter_unit==='h'?'heures':'km'),
+        clean(f.vehicle_name),
+        num(f.km_value ?? (f.meter_unit==='km' ? f.meter_value : null)),
+        num(f.hours_value ?? (f.meter_unit==='h' ? f.meter_value : null)),
         num(f.liters),num(f.pump_total),clean(f.remark)].join(';'))
     })
     const blob=new Blob([lines.join('\n')],{type:'text/csv;charset=utf-8;'})

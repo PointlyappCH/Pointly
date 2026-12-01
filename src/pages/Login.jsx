@@ -20,7 +20,9 @@ export default function Login() {
       await signIn(email, pwd)
       nav('/')
     } catch (e) {
-      setErr('Email ou mot de passe incorrect')
+      setErr(e?.message === 'ARCHIVED'
+        ? 'Ce compte a été archivé. Contactez votre responsable pour le réactiver.'
+        : 'Email ou mot de passe incorrect')
     } finally {
       setLoading(false)
     }

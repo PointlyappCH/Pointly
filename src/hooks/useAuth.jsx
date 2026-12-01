@@ -16,9 +16,15 @@ export function AuthProvider({ children }) {
         .from('profiles').select('*, companies(*)')
         .eq('id', userId).maybeSingle()
       if (prof) {
+        // Employé archivé : on le déconnecte, il n'a plus accès à l'entreprise
+        if (prof.archived_at) {
+          await supabase.auth.signOut()
+          setUser(null); setProfile(null); setCompany(null)
+          return 'archived'
+        }
         setProfile(prof)
         setCompany(prof.companies || null)
-        return
+        return 'ok'
       }
       await new Promise(r => setTimeout(r, 1000))
     }
@@ -41,7 +47,10 @@ export function AuthProvider({ children }) {
   async function signIn(email, password) {
     const { data, error } = await supabase.auth.signInWithPassword({ email, password })
     if (error) throw error
-    if (data.user) await loadProfile(data.user.id)
+    if (data.user) {
+      const status = await loadProfile(data.user.id)
+      if (status === 'archived') throw new Error('ARCHIVED')
+    }
     return data
   }
 

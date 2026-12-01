@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import LogoutButton from '../../components/LogoutButton'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 
@@ -73,12 +74,7 @@ export default function AdminProfile() {
           </div>
         )}
 
-        <div className="card">
-          <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'8px 0',cursor:'pointer'}} onClick={signOut}>
-            <span style={{fontSize:'14px',fontWeight:'700',color:'var(--red)'}}>Déconnexion</span>
-            <i className="ti ti-logout" style={{color:'var(--red)',fontSize:'20px'}}/>
-          </div>
-        </div>
+        <LogoutButton onConfirm={signOut}/>
       </div>
 
       <div className="nav">

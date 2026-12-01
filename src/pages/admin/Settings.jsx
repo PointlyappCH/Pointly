@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
-import { getTankLevels, loadFuelTypes, fmtLiters } from '../../lib/fuel'
+import { getTankDetails, loadFuelTypes, fmtLiters } from '../../lib/fuel'
 
 export default function AdminSettings() {
   const { profile, company, refreshProfile } = useAuth()
@@ -19,8 +19,11 @@ export default function AdminSettings() {
   const [newVehicle, setNewVehicle] = useState('')
   const [newVehicleUnit, setNewVehicleUnit] = useState('km')
   const [fuelTypes, setFuelTypes] = useState([])
-  const [tankLevels, setTankLevels] = useState({})
+  const [tankDetails, setTankDetails] = useState({})
   const [newFuel, setNewFuel] = useState('')
+  const [newFuelCap, setNewFuelCap] = useState('')
+  const [newFuelNow, setNewFuelNow] = useState('')
+  const [openGauge, setOpenGauge] = useState(null)   // carburant dont on corrige le niveau
   const [gauges, setGauges] = useState({})   // saisie jauge par carburant
 
   function showToast(msg){ setToast(msg); setTimeout(()=>setToast(''),2800) }
@@ -95,14 +98,22 @@ export default function AdminSettings() {
     if (!company) return
     const t = await loadFuelTypes(company, false)
     setFuelTypes(t)
-    setTankLevels(await getTankLevels(company, t.filter(x => x.is_active)))
+    setTankDetails(await getTankDetails({ ...company, fuel_enabled: true }, t.filter(x => x.is_active)))
   }
 
+  // Ajout d'un carburant avec sa citerne : contenance + ce qu'elle contient maintenant.
+  // Le contenu actuel sert de point de départ au calcul du stock.
   async function addFuel() {
-    if (!newFuel.trim() || !company) return
-    const { error } = await supabase.from('fuel_types').insert({ company_id: company.id, name: newFuel.trim() })
+    if (!newFuel.trim() || !company) { showToast('Indique le nom du carburant'); return }
+    const withTank = form.fuel_source_mode !== 'station'
+    const cap = numOrNull(newFuelCap), now = numOrNull(newFuelNow)
+    if (withTank && now === null) { showToast('Indique combien la citerne contient maintenant'); return }
+    if (withTank && cap !== null && now > cap) { showToast('Le contenu dépasse la contenance de la citerne'); return }
+    const row = { company_id: company.id, name: newFuel.trim() }
+    if (withTank) Object.assign(row, { capacity: cap, start_liters: now, start_at: new Date().toISOString() })
+    const { error } = await supabase.from('fuel_types').insert(row)
     if (error) { showToast(error.code === '23505' ? 'Ce carburant existe déjà' : 'Erreur : '+error.message); return }
-    setNewFuel(''); loadFuel(); showToast('Carburant ajouté ✅')
+    setNewFuel(''); setNewFuelCap(''); setNewFuelNow(''); loadFuel(); showToast('Carburant ajouté ✅')
   }
 
   async function updateFuel(id, patch) {
@@ -122,6 +133,7 @@ export default function AdminSettings() {
     if (n === null || n < 0) { showToast('Indique le niveau lu sur la jauge'); return }
     if (await updateFuel(t.id, { start_liters: n, start_at: new Date().toISOString() })) {
       setGauges(g => ({ ...g, [t.id]: '' }))
+      setOpenGauge(null)
       showToast(`Niveau ${t.name} enregistré ✅`)
     }
   }
@@ -436,30 +448,40 @@ export default function AdminSettings() {
 
         {form.fuel_enabled && (
           <div className="card">
-            <div className="card-title">Carburants ({fuelTypes.length})</div>
-            <div style={{display:'flex',gap:'8px',marginBottom:'12px'}}>
-              <input className="if" style={{flex:1}} value={newFuel}
-                onChange={e=>setNewFuel(e.target.value)}
-                onKeyDown={e=>{ if(e.key==='Enter') addFuel() }}
-                placeholder="Ex: Diesel, AdBlue, Essence"/>
-              <button className="btn btn-p btn-sm" onClick={addFuel}><i className="ti ti-plus"/></button>
-            </div>
-            {fuelTypes.length===0 && (
-              <div style={{fontSize:'13px',color:'var(--text3)'}}>
-                Ajoutez vos carburants : chacun aura sa propre citerne et sa propre section dans l'export.
-              </div>
-            )}
+            <div className="card-title">{form.fuel_source_mode!=='station' ? 'Carburants et citernes' : 'Carburants'} ({fuelTypes.length})</div>
 
-            {fuelTypes.map(t => (
+            {/* Ajouter un carburant (et sa citerne) */}
+            <div style={{background:'var(--bg)',borderRadius:'var(--rs)',padding:'10px',marginBottom:'12px',display:'flex',flexDirection:'column',gap:'8px'}}>
+              <div className="iw"><div className="il">Carburant</div>
+                <input className="if" value={newFuel} onChange={e=>setNewFuel(e.target.value)} placeholder="Ex: Diesel, AdBlue, Essence"/>
+              </div>
+              {form.fuel_source_mode!=='station' && (
+                <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px'}}>
+                  <div className="iw"><div className="il">Contenance citerne (L)</div>
+                    <input className="if" inputMode="decimal" value={newFuelCap} onChange={e=>setNewFuelCap(e.target.value)} placeholder="Ex: 5 000"/>
+                  </div>
+                  <div className="iw"><div className="il">Contient maintenant (L)</div>
+                    <input className="if" inputMode="decimal" value={newFuelNow} onChange={e=>setNewFuelNow(e.target.value)} placeholder="Ex: 3 200"/>
+                  </div>
+                </div>
+              )}
+              <button className="btn btn-p btn-sm" style={{width:'100%'}} onClick={addFuel}>
+                <i className="ti ti-plus"/>{form.fuel_source_mode!=='station' ? 'Ajouter ce carburant et sa citerne' : 'Ajouter ce carburant'}
+              </button>
+            </div>
+
+            {fuelTypes.map(t => {
+              const d = tankDetails[t.id]
+              const level = d ? d.level : (t.start_liters != null ? Number(t.start_liters) : null)
+              const cap = Number(t.capacity) || null
+              const pct = cap && level != null ? Math.max(0, Math.min(100, level / cap * 100)) : null
+              const alert = t.alert_liters != null && level != null && level <= Number(t.alert_liters)
+              const withTank = form.fuel_source_mode!=='station'
+              return (
               <div key={t.id} style={{border:'1.5px solid var(--border)',borderRadius:'var(--rs)',padding:'12px',marginBottom:'10px',opacity:t.is_active?1:.55}}>
-                <div style={{display:'flex',alignItems:'center',gap:'10px',marginBottom: form.fuel_source_mode!=='station' && t.is_active ? '10px' : 0}}>
+                <div style={{display:'flex',alignItems:'center',gap:'10px'}}>
                   <i className="ti ti-droplet" style={{fontSize:'18px',color:'var(--orange)'}}/>
                   <div style={{flex:1,fontSize:'15px',fontWeight:'800',textDecoration:t.is_active?'none':'line-through'}}>{t.name}</div>
-                  {form.fuel_source_mode!=='station' && t.is_active && (
-                    <span style={{fontSize:'15px',fontWeight:'800',fontFamily:'var(--mono)'}}>
-                      {tankLevels[t.id]==null ? '— L' : `≈ ${fmtLiters(tankLevels[t.id])} L`}
-                    </span>
-                  )}
                   <button className="btn btn-s btn-sm" onClick={()=>updateFuel(t.id,{ is_active: !t.is_active })} title={t.is_active?'Désactiver':'Réactiver'}>
                     <i className={`ti ${t.is_active?'ti-eye-off':'ti-eye'}`}/>
                   </button>
@@ -468,22 +490,49 @@ export default function AdminSettings() {
                   </button>
                 </div>
 
-                {form.fuel_source_mode!=='station' && t.is_active && (
+                {withTank && t.is_active && (
                   <>
-                    <div className="il" style={{marginBottom:'5px'}}>Niveau lu sur la jauge maintenant (L)</div>
-                    <div style={{display:'flex',gap:'8px',marginBottom:'5px'}}>
-                      <input className="if" style={{flex:1}} inputMode="decimal" value={gauges[t.id] ?? ''}
-                        onChange={e=>setGauges(g=>({...g,[t.id]:e.target.value}))} placeholder="Ex: 1 850"/>
-                      <button className="btn btn-p btn-sm" onClick={()=>setTankGauge(t)}><i className="ti ti-check"/>Recaler</button>
-                    </div>
-                    <div style={{fontSize:'11px',color:'var(--text3)',marginBottom:'10px'}}>
-                      {t.start_at
-                        ? `Dernier relevé : ${fmtLiters(t.start_liters)} L le ${new Date(t.start_at).toLocaleDateString('fr-CH')}`
-                        : 'Aucun relevé — saisissez le niveau actuel pour démarrer le suivi du stock'}
-                    </div>
-                    <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px'}}>
-                      <div className="iw"><div className="il">Capacité (L)</div>
-                        <input className="if" inputMode="decimal" defaultValue={t.capacity ?? ''} placeholder="Optionnel"
+                    {level == null ? (
+                      <div style={{marginTop:'10px',fontSize:'13px',color:'var(--orange-ink)',background:'var(--orange-bg)',borderRadius:'8px',padding:'8px 10px'}}>
+                        Indiquez combien contient la citerne pour démarrer le calcul.
+                      </div>
+                    ) : (
+                      <>
+                        {/* Ce qu'il reste */}
+                        <div style={{display:'flex',alignItems:'baseline',justifyContent:'space-between',marginTop:'10px'}}>
+                          <span style={{fontSize:'12px',color:'var(--text2)'}}>Il reste dans la citerne</span>
+                          <span style={{fontSize:'22px',fontWeight:'800',fontFamily:'var(--mono)',color: alert ? 'var(--red)' : 'var(--text)'}}>
+                            {fmtLiters(level)} L{cap ? <span style={{fontSize:'13px',color:'var(--text3)',fontWeight:'500'}}> / {fmtLiters(cap)}</span> : null}
+                          </span>
+                        </div>
+                        {pct != null && (
+                          <div style={{height:'8px',borderRadius:'8px',background:'var(--border)',marginTop:'6px',overflow:'hidden'}}>
+                            <div style={{width:pct+'%',height:'100%',background: alert ? 'var(--red)' : 'var(--orange)'}}/>
+                          </div>
+                        )}
+                        {cap && level > cap && (
+                          <div style={{fontSize:'12px',color:'var(--red-ink)',background:'var(--red-bg)',borderRadius:'8px',padding:'7px 10px',marginTop:'8px'}}>
+                            Le calcul dépasse la contenance : un remplissage ou un plein a sans doute été mal saisi. Corrigez le contenu ci-dessous.
+                          </div>
+                        )}
+                        {level < 0 && (
+                          <div style={{fontSize:'12px',color:'var(--red-ink)',background:'var(--red-bg)',borderRadius:'8px',padding:'7px 10px',marginTop:'8px'}}>
+                            Niveau négatif : un remplissage de citerne n'a probablement pas été saisi.
+                          </div>
+                        )}
+                        {/* Le calcul, ligne par ligne */}
+                        <div style={{fontSize:'12px',color:'var(--text2)',marginTop:'8px',lineHeight:'1.7',fontFamily:'var(--mono)'}}>
+                          <div style={{display:'flex',justifyContent:'space-between'}}><span>Contenu le {new Date(t.start_at).toLocaleDateString('fr-CH')}</span><span>{fmtLiters(d?.start ?? t.start_liters)} L</span></div>
+                          <div style={{display:'flex',justifyContent:'space-between'}}><span>+ remplissages citerne</span><span>{fmtLiters(d?.delivered ?? 0)} L</span></div>
+                          <div style={{display:'flex',justifyContent:'space-between'}}><span>− pleins des machines ({d?.fills ?? 0})</span><span>{fmtLiters(d?.consumed ?? 0)} L</span></div>
+                          <div style={{display:'flex',justifyContent:'space-between',borderTop:'1px solid var(--border)',fontWeight:'700',color:'var(--text)'}}><span>= reste</span><span>{fmtLiters(level)} L</span></div>
+                        </div>
+                      </>
+                    )}
+
+                    <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px',marginTop:'10px'}}>
+                      <div className="iw"><div className="il">Contenance (L)</div>
+                        <input className="if" inputMode="decimal" defaultValue={t.capacity ?? ''} placeholder="Ex: 5 000"
                           onBlur={e=>{ const n=numOrNull(e.target.value); if(n!==(t.capacity??null)) updateFuel(t.id,{ capacity:n }) }}/>
                       </div>
                       <div className="iw"><div className="il">Alerte sous (L)</div>
@@ -491,15 +540,32 @@ export default function AdminSettings() {
                           onBlur={e=>{ const n=numOrNull(e.target.value); if(n!==(t.alert_liters??null)) updateFuel(t.id,{ alert_liters:n }) }}/>
                       </div>
                     </div>
+
+                    {/* Corriger le contenu (jauge lue sur place) */}
+                    {openGauge === t.id || level == null ? (
+                      <div style={{marginTop:'10px'}}>
+                        <div className="il" style={{marginBottom:'5px'}}>Contient maintenant (lu sur la jauge, L)</div>
+                        <div style={{display:'flex',gap:'8px'}}>
+                          <input className="if" style={{flex:1}} inputMode="decimal" value={gauges[t.id] ?? ''}
+                            onChange={e=>setGauges(g=>({...g,[t.id]:e.target.value}))} placeholder="Ex: 1 850"/>
+                          <button className="btn btn-p btn-sm" onClick={()=>setTankGauge(t)}><i className="ti ti-check"/>Valider</button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button className="btn btn-s btn-sm" style={{marginTop:'10px'}} onClick={()=>setOpenGauge(t.id)}>
+                        <i className="ti ti-adjustments"/>Corriger le contenu
+                      </button>
+                    )}
                   </>
                 )}
               </div>
-            ))}
+              )
+            })}
 
-            {form.fuel_source_mode!=='station' && (
+            {form.fuel_source_mode!=='station' && fuelTypes.length > 0 && (
               <div style={{fontSize:'11px',color:'var(--text3)',lineHeight:'1.5'}}>
-                Le stock est estimé : dernier niveau lu + remplissages − pleins pris à la citerne.
-                Recalez de temps en temps sur la jauge pour corriger les petits écarts.
+                Chaque plein pris à la citerne est déduit automatiquement, chaque « Citerne remplie » est ajouté.
+                Si le chiffre s'écarte de la jauge (oubli, faute de frappe), utilisez « Corriger le contenu ».
               </div>
             )}
           </div>
@@ -515,9 +581,8 @@ export default function AdminSettings() {
                 placeholder="Ex: Tracteur John Deere"/>
               <button className="btn btn-p btn-sm" onClick={addVehicle}><i className="ti ti-plus"/></button>
             </div>
-            <div style={{display:'flex',gap:'8px',marginBottom:'12px'}}>
-              <span className={`chip ${newVehicleUnit==='km'?'c-on':'c-off'}`} onClick={()=>setNewVehicleUnit('km')}>Compteur en km</span>
-              <span className={`chip ${newVehicleUnit==='h'?'c-on':'c-off'}`} onClick={()=>setNewVehicleUnit('h')}>Compteur en heures</span>
+            <div style={{fontSize:'11px',color:'var(--text3)',marginBottom:'12px'}}>
+              À chaque plein, on peut saisir le kilométrage et/ou les heures machine.
             </div>
 
             {vehicles.length===0 && (
@@ -528,12 +593,11 @@ export default function AdminSettings() {
 
             {vehicles.map(v=>(
               <div key={v.id} style={{display:'flex',alignItems:'center',gap:'10px',padding:'10px 0',borderBottom:'1px solid var(--border)'}}>
-                <i className={`ti ${v.meter_unit==='h'?'ti-tractor':'ti-car'}`} style={{fontSize:'18px',color:'var(--text2)'}}/>
+                <i className="ti ti-car" style={{fontSize:'18px',color:'var(--text2)'}}/>
                 <div style={{flex:1}}>
                   <div style={{fontSize:'14px',fontWeight:'700',color: v.is_active ? 'var(--text)' : 'var(--text3)', textDecoration: v.is_active ? 'none' : 'line-through'}}>
                     {v.name}
                   </div>
-                  <div style={{fontSize:'11px',color:'var(--text3)'}}>{v.meter_unit==='h'?'Heures machine':'Kilométrage'}</div>
                 </div>
                 <button className="btn btn-s btn-sm" onClick={()=>toggleVehicleActive(v)} title={v.is_active?'Désactiver':'Réactiver'}>
                   <i className={`ti ${v.is_active?'ti-eye-off':'ti-eye'}`}/>

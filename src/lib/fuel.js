@@ -5,7 +5,7 @@ import { supabase } from './supabase'
 // + litres livrés depuis ce relevé
 // − litres pris à la citerne par les véhicules depuis ce relevé
 // Retourne { [fuel_type_id]: litres } ; un carburant sans relevé de jauge n'y figure pas.
-export async function getTankLevels(company, types) {
+export async function getTankDetails(company, types) {
   if (!company?.fuel_enabled || company.fuel_source_mode === 'station') return {}
   const withStart = (types || []).filter(t => t.start_liters != null && t.start_at)
   if (withStart.length === 0) return {}
@@ -17,17 +17,26 @@ export async function getTankLevels(company, types) {
     .gte('filled_at', oldest)
   if (error) return {}
 
-  const levels = {}
+  const details = {}
   withStart.forEach(t => {
-    let level = Number(t.start_liters)
     const since = new Date(t.start_at).getTime()
+    let delivered = 0, consumed = 0, fills = 0
     ;(data || []).forEach(f => {
       if (f.fuel_type_id !== t.id || new Date(f.filled_at).getTime() < since) return
-      if (f.kind === 'tank') level += Number(f.liters || 0)
-      else if (f.source === 'tank') level -= Number(f.liters || 0)
+      if (f.kind === 'tank') delivered += Number(f.liters || 0)
+      else if (f.source === 'tank') { consumed += Number(f.liters || 0); fills++ }
     })
-    levels[t.id] = level
+    const start = Number(t.start_liters)
+    details[t.id] = { start, startAt: t.start_at, delivered, consumed, fills, level: start + delivered - consumed }
   })
+  return details
+}
+
+// Version simple : { [fuel_type_id]: litres restants }
+export async function getTankLevels(company, types) {
+  const d = await getTankDetails(company, types)
+  const levels = {}
+  Object.entries(d).forEach(([id, x]) => { levels[id] = x.level })
   return levels
 }
 

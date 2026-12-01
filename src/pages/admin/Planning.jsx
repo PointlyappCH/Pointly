@@ -46,7 +46,7 @@ export default function AdminPlanning() {
       supabase.from('day_notes').select('*')
         .eq('company_id',company.id).gte('note_date',fmt(start)).lte('note_date',fmt(end)),
       supabase.from('profiles').select('*')
-        .eq('company_id',company.id).eq('role','employee').order('full_name'),
+        .eq('company_id',company.id).eq('role','employee').is('archived_at', null).order('full_name'),
       supabase.from('postes').select('*')
         .eq('company_id',company.id).order('name'),
     ])

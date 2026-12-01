@@ -41,7 +41,7 @@ export default function AdminToday() {
   async function load() {
     if (!company) return
     const [{ data: e }, { data: s }, { data: l }] = await Promise.all([
-      supabase.from('profiles').select('*').eq('company_id', company.id).eq('role','employee'),
+      supabase.from('profiles').select('*').eq('company_id', company.id).eq('role','employee').is('archived_at', null),
       supabase.from('shifts').select('*').eq('company_id', company.id).eq('shift_date', today),
       supabase.from('time_logs').select('*').eq('company_id', company.id).eq('log_date', today),
     ])

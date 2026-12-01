@@ -12,6 +12,8 @@ export default function AdminTeam() {
   const [profileEmp, setProfileEmp] = useState(null)
   const [resetEmp, setResetEmp] = useState(null)
   const [confirmDelete, setConfirmDelete] = useState(null)
+  const [showArchived, setShowArchived] = useState(false)
+  const [archived, setArchived] = useState([])
   const [newPwd, setNewPwd]   = useState('')
   const [inviteEmp, setInviteEmp] = useState(null)
   const [toast, setToast]     = useState('')
@@ -35,7 +37,7 @@ export default function AdminTeam() {
       supabase.from('profiles').select('*').eq('company_id', company.id).eq('role','employee').order('full_name'),
       supabase.from('postes').select('*').eq('company_id', company.id).order('name'),
     ])
-    setEmps(e||[]); setPostes(p||[])
+    setEmps((e||[]).filter(x => !x.archived_at)); setArchived((e||[]).filter(x => x.archived_at)); setPostes(p||[])
   }
 
   useEffect(() => { loadAll() }, [company])
@@ -105,30 +107,25 @@ export default function AdminTeam() {
     setErr('')
   }
 
-  async function deleteEmployee() {
+  // Archiver plutôt que supprimer : l'employé ne peut plus se connecter et disparaît
+  // des listes, mais ses heures restent (conservation légale 5 ans, art. 73 OLT 1).
+  async function archiveEmployee() {
     if (!confirmDelete) return
     setLoading(true)
-    const uid = confirmDelete.id
-    try {
-      // Supprimer toutes les données liées
-      await Promise.all([
-        supabase.from('shifts').delete().eq('user_id', uid),
-        supabase.from('time_logs').delete().eq('user_id', uid),
-        supabase.from('dispos').delete().eq('user_id', uid),
-        supabase.from('shift_tasks').delete().eq('user_id', uid),
-        supabase.from('exchanges').delete().eq('requester_id', uid),
-        supabase.from('exchanges').delete().eq('target_id', uid),
-        supabase.from('chat_messages').delete().eq('user_id', uid),
-      ])
-      // Supprimer le profil
-      await supabase.from('profiles').delete().eq('id', uid)
-      setConfirmDelete(null)
-      loadAll()
-      showToast(confirmDelete.full_name+' supprimé ✅')
-    } catch(e) {
-      showToast('Erreur : '+e.message)
-    }
+    const { error } = await supabase.from('profiles')
+      .update({ archived_at: new Date().toISOString() }).eq('id', confirmDelete.id)
     setLoading(false)
+    if (error) { showToast('Erreur : '+error.message); return }
+    showToast(confirmDelete.full_name+' archivé ✅')
+    setConfirmDelete(null)
+    loadAll()
+  }
+
+  async function reactivateEmployee(emp) {
+    const { error } = await supabase.from('profiles').update({ archived_at: null }).eq('id', emp.id)
+    if (error) { showToast('Erreur : '+error.message); return }
+    showToast(emp.full_name+' réactivé ✅')
+    loadAll()
   }
 
   async function addPoste() {
@@ -321,13 +318,35 @@ export default function AdminTeam() {
                   onClick={()=>{navigator.clipboard.writeText(`${appUrl}/login`);showToast('Lien copié ! 📋')}}>
                   <i className="ti ti-link"/>Lien
                 </button>
-                <button className="btn btn-sm btn-s" style={{fontSize:'12px',color:'var(--red)',borderColor:'var(--red-bg)'}}
+                <button className="btn btn-sm btn-s" style={{fontSize:'12px',color:'var(--text2)'}} title="Archiver"
                   onClick={()=>setConfirmDelete(e)}>
-                  <i className="ti ti-trash"/>
+                  <i className="ti ti-archive"/>
                 </button>
               </div>
             </div>
           ))}
+
+          {/* Anciens employés (archivés) */}
+          {archived.length > 0 && (
+            <div className="card" style={{padding:'12px 14px'}}>
+              <div onClick={()=>setShowArchived(!showArchived)} style={{display:'flex',alignItems:'center',gap:'8px',cursor:'pointer'}}>
+                <i className="ti ti-archive" style={{color:'var(--text3)',fontSize:'18px'}}/>
+                <span style={{flex:1,fontSize:'14px',fontWeight:'700',color:'var(--text2)'}}>Anciens employés ({archived.length})</span>
+                <i className={`ti ${showArchived?'ti-chevron-up':'ti-chevron-down'}`} style={{color:'var(--text3)'}}/>
+              </div>
+              {showArchived && archived.map(a => (
+                <div key={a.id} style={{display:'flex',alignItems:'center',gap:'10px',padding:'10px 0 0',marginTop:'10px',borderTop:'1px solid var(--border)'}}>
+                  <div style={{flex:1}}>
+                    <div style={{fontSize:'14px',fontWeight:'600'}}>{a.full_name}</div>
+                    <div style={{fontSize:'11px',color:'var(--text3)'}}>Archivé le {new Date(a.archived_at).toLocaleDateString('fr-CH')} · heures conservées</div>
+                  </div>
+                  <button className="btn btn-s btn-sm" onClick={()=>reactivateEmployee(a)}>
+                    <i className="ti ti-user-check"/>Réactiver
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </>}
 
         {/* ── TAB POSTES ── */}
@@ -419,7 +438,7 @@ export default function AdminTeam() {
               </Link>
               <button className="btn btn-s" style={{justifyContent:'flex-start',gap:'10px',color:'var(--red)',borderColor:'var(--red-bg)'}}
                 onClick={()=>{ setConfirmDelete(profileEmp); setProfileEmp(null) }}>
-                <i className="ti ti-trash"/>Supprimer l'employé
+                <i className="ti ti-archive"/>Archiver l'employé
               </button>
             </div>
 
@@ -540,28 +559,29 @@ Connecte-toi et change ton mot de passe dans ton profil !`}
         </div>
       )}
 
-      {/* ── MODAL SUPPRESSION ── */}
+      {/* ── MODAL ARCHIVAGE ── */}
       {confirmDelete && (
         <div className="modal-bg" onClick={()=>setConfirmDelete(null)}>
           <div className="ms" onClick={e=>e.stopPropagation()}>
             <div className="mh"/>
             <div style={{textAlign:'center',padding:'8px 0 16px'}}>
               <div style={{width:'56px',height:'56px',borderRadius:'50%',background:'var(--red-bg)',display:'flex',alignItems:'center',justifyContent:'center',margin:'0 auto 14px'}}>
-                <i className="ti ti-trash" style={{fontSize:'26px',color:'var(--red)'}}/>
+                <i className="ti ti-archive" style={{fontSize:'26px',color:'var(--red)'}}/>
               </div>
               <div style={{fontSize:'18px',fontWeight:'800',marginBottom:'6px'}}>
-                Supprimer {confirmDelete.full_name} ?
+                Archiver {confirmDelete.full_name} ?
               </div>
               <div style={{fontSize:'13px',color:'var(--text2)',lineHeight:'1.6'}}>
-                Cette action est <strong>irréversible</strong>.<br/>
-                Tous ses shifts, pointages et données seront supprimés.
+                Il ne pourra plus se connecter et disparaîtra du planning et des listes.<br/>
+                <strong>Ses heures sont conservées</strong> et restent dans les exports.
               </div>
             </div>
-            <div style={{background:'var(--red-bg)',border:'1px solid var(--red)',borderRadius:'var(--rs)',padding:'10px 14px',fontSize:'12px',color:'var(--red-ink)',marginBottom:'16px'}}>
-              ⚠️ Note : Le compte de connexion reste dans Supabase Auth. Pour le supprimer complètement, allez dans Supabase → Authentication → Users.
+            <div style={{background:'var(--blue-bg)',borderRadius:'var(--rs)',padding:'10px 14px',fontSize:'12px',color:'var(--blue-ink)',marginBottom:'16px',lineHeight:'1.5'}}>
+              La loi impose de garder les relevés d'heures 5 ans (art. 73 OLT 1). Vous pourrez le réactiver
+              à tout moment, par exemple pour la saison suivante.
             </div>
-            <button className="btn btn-r" onClick={deleteEmployee} disabled={loading}>
-              {loading ? 'Suppression…' : <><i className="ti ti-trash"/>Oui, supprimer définitivement</>}
+            <button className="btn btn-r" onClick={archiveEmployee} disabled={loading}>
+              {loading ? 'Archivage…' : <><i className="ti ti-archive"/>Oui, archiver</>}
             </button>
             <button className="btn btn-s" style={{marginTop:'8px'}} onClick={()=>setConfirmDelete(null)}>
               Annuler

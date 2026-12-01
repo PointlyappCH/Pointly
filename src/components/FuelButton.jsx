@@ -20,8 +20,6 @@ function fmtNum(n, dec = 1) {
   return Number(n).toLocaleString('fr-CH', { maximumFractionDigits: dec })
 }
 
-const UNIT_LABEL = { km: 'Kilométrage', h: 'Heures machine' }
-const UNIT_SHORT = { km: 'km', h: 'h' }
 
 function Chip({ on, onClick, children }) {
   return (
@@ -41,7 +39,8 @@ const FuelButton = forwardRef(function FuelButton({ profile, company, onToast, h
   const [levels, setLevels]     = useState({})
   const [todayFills, setTodayFills] = useState([])
   const [lastPump, setLastPump] = useState(null)
-  const [lastMeter, setLastMeter] = useState(null)
+  const [lastKm, setLastKm]     = useState(null)   // dernier kilométrage relevé pour ce véhicule
+  const [lastHours, setLastHours] = useState(null) // dernières heures machine relevées
   const [saving, setSaving]     = useState(false)
   const [error, setError]       = useState('')
 
@@ -51,9 +50,9 @@ const FuelButton = forwardRef(function FuelButton({ profile, company, onToast, h
   const [vehicleId, setVehicleId] = useState('')
   const [freeName, setFreeName]   = useState('')
   const [freeMode, setFreeMode]   = useState(false)
-  const [freeUnit, setFreeUnit]   = useState('km')
   const [liters, setLiters]       = useState('')
-  const [meter, setMeter]         = useState('')
+  const [km, setKm]               = useState('')
+  const [hours, setHours]         = useState('')
   const [pump, setPump]           = useState('')
   const [remark, setRemark]       = useState('')
 
@@ -84,7 +83,6 @@ const FuelButton = forwardRef(function FuelButton({ profile, company, onToast, h
   const selType  = types.find(t => t.id === typeId) || null
   const selected = vehicles.find(v => v.id === vehicleId) || null
   const useFree  = freeMode || vehicles.length === 0
-  const unit     = useFree ? freeUnit : (selected?.meter_unit || 'km')
   const vehicleName = useFree ? freeName.trim() : (selected?.name || '')
   const tankLevel = selType ? levels[selType.id] : undefined
 
@@ -101,12 +99,15 @@ const FuelButton = forwardRef(function FuelButton({ profile, company, onToast, h
 
   // Dernier relevé du compteur pour le véhicule choisi, affiché comme repère
   useEffect(() => {
-    setLastMeter(null)
+    setLastKm(null); setLastHours(null)
     if (!company || !vehicleName) return
-    let q = supabase.from('fuel_logs').select('meter_value, meter_unit').eq('company_id', company.id).eq('kind', 'vehicle')
-      .not('meter_value', 'is', null).order('filled_at', { ascending: false }).limit(1)
+    let q = supabase.from('fuel_logs').select('km_value, hours_value').eq('company_id', company.id).eq('kind', 'vehicle')
+      .order('filled_at', { ascending: false }).limit(20)
     q = selected ? q.eq('vehicle_id', selected.id) : q.ilike('vehicle_name', vehicleName)
-    q.then(({ data }) => setLastMeter(data?.[0] || null))
+    q.then(({ data }) => {
+      setLastKm((data || []).find(x => x.km_value != null)?.km_value ?? null)
+      setLastHours((data || []).find(x => x.hours_value != null)?.hours_value ?? null)
+    })
   }, [vehicleId, freeName, freeMode, company])
 
   function openModal() {
@@ -114,21 +115,24 @@ const FuelButton = forwardRef(function FuelButton({ profile, company, onToast, h
     setSource(mode === 'station' ? 'station' : 'tank')
     setTypeId(types.length === 1 ? types[0].id : '')
     setVehicleId(vehicles.length === 1 ? vehicles[0].id : '')
-    setFreeName(''); setFreeMode(false); setFreeUnit('km')
-    setLiters(''); setMeter(''); setPump(''); setRemark(''); setError('')
+    setFreeName(''); setFreeMode(false)
+    setLiters(''); setKm(''); setHours(''); setPump(''); setRemark(''); setError('')
     setOpen(true)
   }
 
   useImperativeHandle(ref, () => ({ open: openModal }))
 
   const nLiters = toNum(liters)
-  const nMeter  = toNum(meter)
+  const nKm     = toNum(km)
+  const nHours  = toNum(hours)
   const nPump   = toNum(pump)
 
   // Avertissements non bloquants : une faute de frappe se voit avant d'enregistrer
   const warnings = []
-  if (!isTank && nMeter !== null && !isNaN(nMeter) && lastMeter?.meter_value != null && lastMeter.meter_unit === unit && nMeter < lastMeter.meter_value)
-    warnings.push(`Le compteur est plus bas que le dernier relevé (${fmtNum(lastMeter.meter_value)} ${UNIT_SHORT[unit]}).`)
+  if (!isTank && nKm !== null && !isNaN(nKm) && lastKm != null && nKm < lastKm)
+    warnings.push(`Le kilométrage est plus bas que le dernier relevé (${fmtNum(lastKm)} km).`)
+  if (!isTank && nHours !== null && !isNaN(nHours) && lastHours != null && nHours < lastHours)
+    warnings.push(`Les heures machine sont plus basses que le dernier relevé (${fmtNum(lastHours)} h).`)
   if (!isTank && fromTank && nPump !== null && !isNaN(nPump) && lastPump != null && nPump < lastPump)
     warnings.push(`L'index pompe est plus bas que le dernier relevé (${fmtNum(lastPump)} L).`)
   if (!isTank && nLiters && nLiters > 500)
@@ -141,7 +145,9 @@ const FuelButton = forwardRef(function FuelButton({ profile, company, onToast, h
     if (nLiters === null || isNaN(nLiters) || nLiters <= 0) return isTank ? 'Indique le nombre de litres livrés' : 'Indique le nombre de litres'
     if (isTank) return ''
     if (!vehicleName) return useFree ? 'Indique le véhicule ou la machine' : 'Choisis le véhicule'
-    if (nMeter === null || isNaN(nMeter) || nMeter < 0) return `Indique le ${unit === 'km' ? 'kilométrage' : 'nombre d\'heures'} au compteur`
+    if (nKm === null && nHours === null) return 'Indique le kilométrage ou les heures machine (ou les deux)'
+    if (nKm !== null && (isNaN(nKm) || nKm < 0)) return "Le kilométrage n'est pas un nombre valide"
+    if (nHours !== null && (isNaN(nHours) || nHours < 0)) return "Les heures machine ne sont pas un nombre valide"
     if (fromTank && nPump !== null && (isNaN(nPump) || nPump < 0)) return "L'index pompe n'est pas un nombre valide"
     return ''
   }
@@ -166,10 +172,13 @@ const FuelButton = forwardRef(function FuelButton({ profile, company, onToast, h
       }
       const row = isTank
         ? { ...base, kind: 'tank', source: 'tank', vehicle_id: null, vehicle_name: 'Citerne',
-            meter_value: null, meter_unit: 'km', pump_total: null }
+            meter_value: null, meter_unit: 'km', km_value: null, hours_value: null, pump_total: null }
         : { ...base, kind: 'vehicle', source: fromTank ? 'tank' : 'station',
             vehicle_id: useFree ? null : selected.id, vehicle_name: vehicleName,
-            meter_value: nMeter, meter_unit: unit, pump_total: fromTank ? nPump : null }
+            km_value: nKm, hours_value: nHours,
+            // compteur principal (compatibilité) : les heures si saisies, sinon les km
+            meter_value: nHours ?? nKm, meter_unit: nHours !== null ? 'h' : 'km',
+            pump_total: fromTank ? nPump : null }
 
       const { error: err } = await supabase.from('fuel_logs').insert(row)
       if (err) throw err
@@ -220,7 +229,9 @@ const FuelButton = forwardRef(function FuelButton({ profile, company, onToast, h
                 {f.kind==='tank' ? 'Remplissage citerne' : f.vehicle_name}
                 {f.fuel_type_name && <span style={{fontWeight:'500',color:'var(--text2)'}}> · {f.fuel_type_name}</span>}
               </span>
-              {f.kind!=='tank' && <span style={{fontSize:'12px',color:'var(--text2)',fontFamily:'var(--mono)'}}>{fmtNum(f.meter_value)} {UNIT_SHORT[f.meter_unit]}</span>}
+              {f.kind!=='tank' && <span style={{fontSize:'12px',color:'var(--text2)',fontFamily:'var(--mono)'}}>
+                {[f.km_value!=null && `${fmtNum(f.km_value)} km`, f.hours_value!=null && `${fmtNum(f.hours_value)} h`].filter(Boolean).join(' · ') || (f.meter_value!=null ? `${fmtNum(f.meter_value)} ${f.meter_unit}` : '')}
+              </span>}
               <span style={{fontSize:'13px',fontWeight:'800',fontFamily:'var(--mono)'}}>{fmtNum(f.liters)} L</span>
             </div>
           ))}
@@ -302,10 +313,6 @@ const FuelButton = forwardRef(function FuelButton({ profile, company, onToast, h
                 <>
                   <input className="if" value={freeName} onChange={e=>setFreeName(e.target.value)}
                     placeholder="Ex: Tracteur, Quad, VW Transporter…" style={{marginBottom:'8px'}}/>
-                  <div style={{display:'flex',gap:'8px',marginBottom:'8px'}}>
-                    <span className={`chip ${freeUnit==='km'?'c-on':'c-off'}`} onClick={()=>setFreeUnit('km')}>Kilomètres</span>
-                    <span className={`chip ${freeUnit==='h'?'c-on':'c-off'}`} onClick={()=>setFreeUnit('h')}>Heures machine</span>
-                  </div>
                 </>
               )}
               {vehicles.length > 0 && (
@@ -323,11 +330,19 @@ const FuelButton = forwardRef(function FuelButton({ profile, company, onToast, h
                   <input className="if" inputMode="decimal" value={liters} onChange={e=>setLiters(e.target.value)}
                     placeholder="Ex: 42,5" style={{fontSize:'20px',fontWeight:'800'}}/>
                 </div>
-                <div className="iw">
-                  <div className="il">{UNIT_LABEL[unit]} au compteur</div>
-                  <input className="if" inputMode="decimal" value={meter} onChange={e=>setMeter(e.target.value)}
-                    placeholder={lastMeter?.meter_value!=null && lastMeter.meter_unit===unit ? `Dernier relevé : ${fmtNum(lastMeter.meter_value)} ${UNIT_SHORT[unit]}` : (unit==='km'?'Ex: 84 250':'Ex: 1 532,5')}/>
+                <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px'}}>
+                  <div className="iw">
+                    <div className="il">Kilométrage (km)</div>
+                    <input className="if" inputMode="decimal" value={km} onChange={e=>setKm(e.target.value)}
+                      placeholder={lastKm!=null ? `Dernier : ${fmtNum(lastKm)}` : 'Ex: 84 250'}/>
+                  </div>
+                  <div className="iw">
+                    <div className="il">Heures machine (h)</div>
+                    <input className="if" inputMode="decimal" value={hours} onChange={e=>setHours(e.target.value)}
+                      placeholder={lastHours!=null ? `Dernier : ${fmtNum(lastHours)}` : 'Ex: 1 532,5'}/>
+                  </div>
                 </div>
+                <div style={{fontSize:'11px',color:'var(--text3)',marginTop:'-4px'}}>Remplis ce que la machine affiche : l'un, l'autre ou les deux.</div>
                 {fromTank && (
                   <div className="iw">
                     <div className="il">Index total de la pompe{selType ? ` ${selType.name}` : ''} (litres) — optionnel</div>
