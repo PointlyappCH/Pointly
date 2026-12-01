@@ -31,6 +31,8 @@ function ProtectedRoute({ children, requireAdmin, requireManager, allowFiduciary
   const { user, profile, loading } = useAuth()
   if (loading) return <div className="loading-screen"><div className="spinner"/></div>
   if (!user)   return <Navigate to="/login" replace />
+  // Mot de passe provisoire donné par l'admin : l'employé choisit le sien d'abord
+  if (profile?.must_change_password) return <Navigate to="/set-password" replace />
   // La fiduciaire n'a accès qu'à son espace d'export
   if (profile?.role === 'fiduciary' && !allowFiduciary) return <Navigate to="/fiduciaire" replace />
   // Admin seulement

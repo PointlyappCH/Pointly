@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { supabase } from '../lib/supabase' // adapte le chemin selon ton projet
+import { supabase } from '../lib/supabase'
+import { useAuth } from '../hooks/useAuth'
 
 export default function SetPassword() {
   const [password, setPassword] = useState('')
@@ -8,6 +9,8 @@ export default function SetPassword() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
+  const { user, profile, refreshProfile } = useAuth()
+  const provisional = !!profile?.must_change_password
 
   async function handleSubmit(e) {
     e.preventDefault()
@@ -28,8 +31,13 @@ export default function SetPassword() {
     setLoading(false)
 
     if (updateErr) {
-      setError(updateErr.message)
+      setError(updateErr.message.includes('different') ? 'Choisis un mot de passe différent du provisoire.' : updateErr.message)
       return
+    }
+    // Le mot de passe provisoire de l'admin n'est plus valable
+    if (user) {
+      await supabase.from('profiles').update({ must_change_password: false }).eq('id', user.id)
+      await refreshProfile()
     }
 
     navigate('/') // redirige vers l'accueil employé/admin selon le rôle
@@ -40,7 +48,9 @@ export default function SetPassword() {
       <div className="card" style={{ maxWidth: '360px', width: '100%', padding: '24px' }}>
         <h1 style={{ fontSize: '20px', fontWeight: 700, marginBottom: '4px' }}>Bienvenue sur Pointly</h1>
         <p style={{ fontSize: '13px', color: 'var(--text2)', marginBottom: '20px' }}>
-          Choisis un mot de passe pour accéder à ton compte.
+          {provisional
+            ? 'Ton mot de passe actuel est provisoire. Choisis le tien : personne d\'autre ne le connaîtra, pas même ton admin.'
+            : 'Choisis un mot de passe pour accéder à ton compte.'}
         </p>
 
         <form onSubmit={handleSubmit}>

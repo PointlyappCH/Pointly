@@ -47,8 +47,9 @@ export default function AdminTeam() {
   useEffect(() => { loadAll() }, [company])
 
   async function handleAdd(e) {
+    e.preventDefault()
     if (adminOnly()) return
-    e.preventDefault(); setErr(''); setLoading(true)
+    setErr(''); setLoading(true)
     try {
       await addEmployee({ fullName:form.name, email:form.email, password:form.pwd,
         poste:form.poste||postes[0]?.name||'Employé', contract:form.contract,
@@ -61,8 +62,9 @@ export default function AdminTeam() {
   }
 
   async function handleEdit(e) {
+    e.preventDefault()
     if (adminOnly()) return
-    e.preventDefault(); setErr(''); setLoading(true)
+    setErr(''); setLoading(true)
     try {
       await updateEmployee(editEmp.id, {
         full_name: form.name, poste: form.poste,
@@ -77,7 +79,7 @@ export default function AdminTeam() {
 
   async function resetPassword() {
     if (adminOnly()) return
-    if (!newPwd || newPwd.length < 6) { showToast('Minimum 6 caractères'); return }
+    if (!newPwd || newPwd.length < 8) { showToast('Minimum 8 caractères'); return }
     if (!resetEmp) return
     setLoading(true)
     const { data, error } = await supabase.functions.invoke('reset-employee-password', {
@@ -185,7 +187,7 @@ export default function AdminTeam() {
       copyToClipboard(`Bonjour ${emp.name} 👋\n\nVoici ton accès à Pointly :\n🔗 App : ${appUrl}\n📧 Email : ${emp.email}\n\n⚠️ Pour le mot de passe, utilise "Réinitialiser" dans la fiche employé afin d'en générer un nouveau à lui transmettre.`)
       return
     }
-    copyToClipboard(`Bonjour ${emp.name} 👋\n\nVoici ton accès à Pointly :\n🔗 App : ${appUrl}\n📧 Email : ${emp.email}\n🔑 Mot de passe : ${emp.pwd}\n\nConnecte-toi et commence à pointer !`)
+    copyToClipboard(`Bonjour ${emp.name} 👋\n\nVoici ton accès à Pointly :\n🔗 App : ${appUrl}\n📧 Email : ${emp.email}\n🔑 Mot de passe provisoire : ${emp.pwd}\n\nÀ la première connexion, tu choisiras ton propre mot de passe.`)
   }
 
   // Inline form fields — pas de sous-composant pour éviter le re-render à chaque frappe
@@ -203,7 +205,7 @@ export default function AdminTeam() {
           </div>
           <div className="iw">
             <div className="il">Mot de passe provisoire</div>
-            <input className="if" type="text" value={form.pwd} onChange={set('pwd')} required placeholder="Ex: Pointly2025"/>
+            <input className="if" type="text" value={form.pwd} onChange={set('pwd')} required minLength={8} placeholder="8 caractères min."/>
           </div>
           <div className="iw">
             <div className="il">Rôle</div>
@@ -524,7 +526,7 @@ export default function AdminTeam() {
           <div className="ms" onClick={e=>e.stopPropagation()}>
             <div className="mh"/><SheetClose/>
             <div style={{fontSize:'18px',fontWeight:'800',marginBottom:'4px'}}>🎉 {inviteEmp.name} ajouté(e) !</div>
-            <div style={{fontSize:'13px',color:'var(--text2)',marginBottom:'16px'}}>Envoyez ces accès par WhatsApp, SMS ou email</div>
+            <div style={{fontSize:'13px',color:'var(--text2)',marginBottom:'16px'}}>Accès provisoires : à la 1re connexion, l'employé devra choisir son propre mot de passe</div>
 
             {/* Card identifiants */}
             <div style={{background:'var(--bg)',border:'1px solid var(--border)',borderRadius:'var(--rs)',padding:'14px',marginBottom:'14px'}}>
@@ -585,7 +587,7 @@ Connecte-toi et change ton mot de passe dans ton profil !`}
                 placeholder="Ex: Pointly2025" style={{fontSize:'18px',fontWeight:'700',letterSpacing:'1px'}}/>
               <div style={{fontSize:'11px',color:'var(--text3)',marginTop:'4px'}}>Minimum 6 caractères · L'employé devra le changer dans son profil</div>
             </div>
-            <button className="btn btn-p" onClick={resetPassword} disabled={loading||newPwd.length<6}>
+            <button className="btn btn-p" onClick={resetPassword} disabled={loading||newPwd.length<8}>
               <i className="ti ti-key"/>Générer le nouveau mot de passe
             </button>
             <button className="btn btn-s" style={{marginTop:'8px'}} onClick={()=>setResetEmp(null)}>Annuler</button>
