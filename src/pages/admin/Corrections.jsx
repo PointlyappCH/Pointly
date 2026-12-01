@@ -33,7 +33,7 @@ export default function AdminCorrections() {
       .eq('company_id', company.id)
       .eq('log_date', dateKey)
       .order('created_at')
-    const { data: e } = await supabase.from('profiles').select('*')
+    const { data: e } = await supabase.rpc('profiles_full')
       .eq('company_id', company.id).eq('role','employee').order('full_name')
     setLogs(l||[])
     setEmps(e||[])

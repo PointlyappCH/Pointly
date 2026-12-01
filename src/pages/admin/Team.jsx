@@ -38,7 +38,7 @@ export default function AdminTeam() {
   async function loadAll() {
     if (!company) return
     const [{ data:e },{ data:p }] = await Promise.all([
-      supabase.from('profiles').select('*').eq('company_id', company.id).in('role',['employee','moderator','fiduciary']).order('full_name'),
+      supabase.rpc('profiles_full').eq('company_id', company.id).in('role',['employee','moderator','fiduciary']).order('full_name'),
       supabase.from('postes').select('*').eq('company_id', company.id).order('name'),
     ])
     setEmps((e||[]).filter(x => !x.archived_at)); setArchived((e||[]).filter(x => x.archived_at)); setPostes(p||[])

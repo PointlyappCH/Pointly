@@ -34,7 +34,7 @@ export default function EmpExchanges() {
         .order('created_at', { ascending: false }),
       supabase.from('shifts').select('*')
         .eq('user_id', profile.id).gte('shift_date', today).order('shift_date').limit(14),
-      supabase.from('profiles').select('*')
+      supabase.from('profiles').select('id, company_id, full_name, role, poste, color_bg, color_fg, archived_at')
         .eq('company_id', company.id).eq('role','employee').is('archived_at', null).neq('id', profile.id),
     ])
     setReceived(r||[]); setSent(s||[])

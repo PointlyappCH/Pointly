@@ -12,9 +12,13 @@ export function AuthProvider({ children }) {
   async function loadProfile(userId) {
     if (!userId) return
     for (let i = 0; i < 3; i++) {
-      const { data: prof } = await supabase
-        .from('profiles').select('*, companies(*)')
-        .eq('id', userId).maybeSingle()
+      // Fiche complète via la fonction serveur (la table ne montre que l'annuaire)
+      const { data: own } = await supabase.rpc('profiles_full').eq('id', userId).maybeSingle()
+      let prof = own
+      if (prof) {
+        const { data: co } = await supabase.from('companies').select('*').eq('id', prof.company_id).maybeSingle()
+        prof = { ...prof, companies: co || null }
+      }
       if (prof) {
         // Employé archivé : on le déconnecte, il n'a plus accès à l'entreprise
         if (prof.archived_at) {

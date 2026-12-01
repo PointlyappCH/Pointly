@@ -87,7 +87,7 @@ export default function AdminStats() {
     const eKey = format(end, 'yyyy-MM-dd')
 
     const [{ data: e }, { data: l }] = await Promise.all([
-      supabase.from('profiles').select('*')
+      supabase.from('profiles').select('id, company_id, full_name, role, poste, color_bg, color_fg, archived_at')
         .eq('company_id', company.id).order('full_name'),
       supabase.from('time_logs')
         .select('*, profiles!time_logs_user_id_fkey(full_name)')
