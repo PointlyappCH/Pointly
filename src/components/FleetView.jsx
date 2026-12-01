@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { format, parseISO, subDays } from 'date-fns'
 import { supabase } from '../lib/supabase'
+import { workedMsOf } from '../lib/time'
 
 // Vue « flotte » de l'accueil admin (thème Montagne) :
 // une carte par personne en service, avec sa machine, sa piste et son compteur.
@@ -60,14 +61,7 @@ export default function FleetView({ company }) {
     return () => { clearInterval(iv); supabase.removeChannel(ch) }
   }, [company])
 
-  function workedMs(l) {
-    const start = new Date(l.punched_in).getTime()
-    const end = l.punched_out ? new Date(l.punched_out).getTime() : Math.min(now, start + MAX_MS)
-    const pause = l.pause_start && l.pause_end
-      ? new Date(l.pause_end) - new Date(l.pause_start)
-      : l.pause_start && !l.pause_end ? now - new Date(l.pause_start).getTime() : 0
-    return Math.max(0, end - start - pause)
-  }
+  const workedMs = l => workedMsOf(l, now)
 
   const cards = logs.map(l => {
     const open   = !l.punched_out

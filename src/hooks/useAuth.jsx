@@ -62,8 +62,11 @@ export function AuthProvider({ children }) {
   async function registerCompany({ companyName, fullName, email, password, sector, pauseMode }) {
     const { data: authData, error: authErr } = await supabase.auth.signUp({ email, password })
     if (authErr) throw authErr
-    const { data: co, error: coErr } = await supabase.from('companies')
-      .insert({ name: companyName, sector, pause_mode: pauseMode }).select().single()
+    // L'identifiant est créé ici : pas besoin de relire l'entreprise juste après
+    // (la base ne la rend visible qu'une fois le profil admin créé).
+    const co = { id: crypto.randomUUID() }
+    const { error: coErr } = await supabase.from('companies')
+      .insert({ id: co.id, name: companyName, sector, pause_mode: pauseMode })
     if (coErr) throw coErr
     const { error: profErr } = await supabase.from('profiles').upsert({
       id: authData.user.id, company_id: co.id, full_name: fullName,

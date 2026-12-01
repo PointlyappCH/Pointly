@@ -3,6 +3,7 @@ import SheetClose from '../../components/SheetClose'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
+import { workedMsOf, loadCurrentLog, punchErrorMessage } from '../../lib/time'
 import { format, parseISO } from 'date-fns'
 import { fr } from 'date-fns/locale'
 import FuelButton from '../../components/FuelButton'
@@ -61,8 +62,7 @@ export default function AdminHome() {
           .eq('company_id', company.id).eq('shift_date', today),
         supabase.from('time_logs').select('*, profiles!time_logs_user_id_fkey(full_name,color_bg,color_fg)')
           .eq('company_id', company.id).eq('log_date', today),
-        supabase.from('time_logs').select('*')
-          .eq('user_id', profile.id).eq('log_date', today).maybeSingle(),
+        loadCurrentLog(profile.id, today).then(data => ({ data })),
       ])
       setShifts(s||[])
       setLogs(l||[])
@@ -91,15 +91,7 @@ export default function AdminHome() {
   }, [company, profile])
 
   // ── Timer admin ──
-  function getWorkedMs() {
-    if (!myLog?.punched_in) return 0
-    const start = new Date(myLog.punched_in).getTime()
-    const end   = myLog.punched_out ? new Date(myLog.punched_out).getTime() : Math.min(now, start + MAX_MS)
-    const pauseMs = myLog.pause_start && myLog.pause_end
-      ? new Date(myLog.pause_end).getTime() - new Date(myLog.pause_start).getTime()
-      : myLog.pause_start && !myLog.pause_end ? now - new Date(myLog.pause_start).getTime() : 0
-    return Math.max(0, end - start - pauseMs)
-  }
+  function getWorkedMs() { return workedMsOf(myLog, now) }
   function fmtMs(ms){ const s=Math.floor(ms/1000); return `${String(Math.floor(s/3600)).padStart(2,'0')}:${String(Math.floor((s%3600)/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}` }
 
   const workedMs   = getWorkedMs()
@@ -141,21 +133,9 @@ export default function AdminHome() {
     setCheckingCode(true); setCodeError('')
     try {
       const nc = company.require_daily_code !== false
-      if (nc) {
-        if (!codeInput.trim()) { setCodeError('Entre le code affiché sur place'); setCheckingCode(false); return }
-        const { data: validCode, error } = await supabase.rpc('get_or_create_today_code', { p_company_id: company.id })
-        if (error) throw error
-        if (codeInput.trim() !== validCode) {
-          setCodeError('Code incorrect'); setCheckingCode(false); return
-        }
-      }
-      const { data: newLog, error: insErr } = await supabase.from('time_logs').upsert({
-        user_id: profile.id, company_id: company.id, log_date: today,
-        punched_in: new Date().toISOString(),
-        punched_out: null, net_hours: null, error_24h: false,
-        pause_start: null, pause_end: null,
-      }, { onConflict: 'user_id,log_date' }).select().single()
-
+      if (nc && !codeInput.trim()) { setCodeError('Entre le code affiché sur place'); setCheckingCode(false); return }
+      // Le serveur vérifie le code et crée (ou reprend) le service : rien n'est calculé ici
+      const { data: newLog, error: insErr } = await supabase.rpc('punch_in', { p_code: nc ? codeInput.trim() : null })
       if (insErr) throw insErr
 
       if (newLog && company.sectors_enabled) {
@@ -176,8 +156,7 @@ export default function AdminHome() {
       showToast('Pointé ✅')
     } catch (err) {
       // On garde la modale ouverte : la personne voit l'erreur et peut réessayer
-      // sans perdre sa saisie (code, secteur).
-      setCodeError(networkErrorMessage(err))
+      setCodeError(punchErrorMessage(err))
     } finally {
       setCheckingCode(false)
     }
@@ -193,7 +172,7 @@ export default function AdminHome() {
     const nowIso = new Date().toISOString()
     try {
       if (isPaused) {
-        const { error } = await supabase.from('time_logs').update({ pause_end: nowIso }).eq('id', myLog.id)
+        const { error } = await supabase.rpc('toggle_pause', { p_log: myLog.id })
         if (error) throw error
         if (company?.sectors_enabled) {
           const lastSector = segments[segments.length-1]?.sector || 'Général'
@@ -203,7 +182,7 @@ export default function AdminHome() {
           })
         }
       } else {
-        const { error } = await supabase.from('time_logs').update({ pause_start: nowIso }).eq('id', myLog.id)
+        const { error } = await supabase.rpc('toggle_pause', { p_log: myLog.id })
         if (error) throw error
         if (company?.sectors_enabled) {
           const open = currentOpenSegment()
@@ -212,7 +191,7 @@ export default function AdminHome() {
       }
       await loadData()
     } catch (err) {
-      showToast(networkErrorMessage(err))
+      showToast(punchErrorMessage(err))
     } finally {
       setPauseLoading(false)
     }
@@ -251,16 +230,13 @@ export default function AdminHome() {
     if (!myLog || depointing) return
     setDepointing(true)
     try {
-      const net = workedMs / 3600000
       const nowIso = new Date().toISOString()
       if (company?.sectors_enabled) {
         const open = currentOpenSegment()
         if (open) await supabase.from('shift_segments').update({ ended_at: nowIso }).eq('id', open.id)
       }
-      const { error } = await supabase.from('time_logs').update({
-        punched_out: nowIso, net_hours: net,
-        remark: remark||null, error_24h: isError,
-      }).eq('id', myLog.id)
+      // Le serveur ferme le service et calcule les heures nettes
+      const { error } = await supabase.rpc('punch_out', { p_log: myLog.id, p_remark: remark || null })
       if (error) throw error
 
       setShowDepoint(false); setRemark('')
@@ -269,7 +245,7 @@ export default function AdminHome() {
     } catch (err) {
       // On ne ferme pas la modale : si le dépointage a échoué, mieux vaut que
       // la personne le voie et réessaie plutôt que de croire que c'est fait.
-      showToast(networkErrorMessage(err))
+      showToast(punchErrorMessage(err))
     } finally {
       setDepointing(false)
     }

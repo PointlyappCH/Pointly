@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
+import { workedMsOf, isPausedLog } from '../../lib/time'
 import { format, parseISO } from 'date-fns'
 import { fr } from 'date-fns/locale'
 
@@ -20,16 +21,14 @@ export default function AdminToday() {
 
   async function loadDailyCode() {
     if (!company) return
-    const { data, error } = await supabase.rpc('get_or_create_today_code', { p_company_id: company.id })
+    const { data, error } = await supabase.rpc('manager_today_code')
     if (!error) setDailyCode(data)
   }
 
   async function regenerateCode() {
     if (!company || regenerating) return
     setRegenerating(true)
-    const { data, error } = await supabase.rpc('generate_daily_code', {
-      p_company_id: company.id, p_manual: true, p_admin_id: null,
-    })
+    const { data, error } = await supabase.rpc('manager_regenerate_code')
     if (!error) setDailyCode(data)
     setRegenerating(false)
   }
@@ -71,19 +70,14 @@ export default function AdminToday() {
     let statusBg    = 'var(--bg)'
 
     if (log?.punched_in) {
-      const start = new Date(log.punched_in).getTime()
-      const end   = log.punched_out ? new Date(log.punched_out).getTime() : now
-      const pauseMs = log.pause_start && log.pause_end
-        ? new Date(log.pause_end).getTime() - new Date(log.pause_start).getTime()
-        : log.pause_start && !log.pause_end ? now - new Date(log.pause_start).getTime() : 0
-      workedMs = Math.max(0, end - start - pauseMs)
+      workedMs = workedMsOf(log, now)   // pauses multiples comprises
     }
 
     if (log?.error_24h) {
       status='error'; statusLabel='⚠ Erreur 24h'; statusColor='var(--red)'; statusBg='var(--red-bg)'
     } else if (log?.punched_out) {
       status='done'; statusLabel='Terminé'; statusColor='var(--green)'; statusBg='var(--green-bg)'
-    } else if (log?.pause_start && !log?.pause_end) {
+    } else if (isPausedLog(log)) {
       status='paused'; statusLabel='En pause'; statusColor='var(--orange)'; statusBg='var(--orange-bg)'
     } else if (log?.punched_in) {
       status='working'; statusLabel='En cours'; statusColor='var(--green)'; statusBg='var(--green-bg)'

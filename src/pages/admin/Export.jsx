@@ -48,12 +48,17 @@ export default function AdminExport() {
   const [generating, setGenerating] = useState(false)
   const [toast, setToast]       = useState('')
 
-  const year = new Date().getFullYear()
+  // Année exportée : par défaut l'année en cours ; l'année précédente reste disponible
+  // (ex. exporter décembre en janvier pour les salaires)
+  const [year, setYear] = useState(new Date().getFullYear())
+  const [allPauses, setAllPauses] = useState([])
   function showToast(msg){ setToast(msg); setTimeout(()=>setToast(''),3000) }
 
   async function loadData() {
     if (!company) return
-    const { start, end } = getCyclePeriod('1-1', selMonth, year)
+    const { end } = getCyclePeriod('1-1', selMonth, year)
+    // Début élargi au mois précédent : les cycles de paie « 25 → 24 » commencent avant le 1er
+    const start = new Date(year, selMonth - 1, 1)
     const fmt = d => format(d,'yyyy-MM-dd')
 
     const [{ data: e }, { data: l }] = await Promise.all([
@@ -65,9 +70,28 @@ export default function AdminExport() {
     // Les employés archivés restent dans l'export s'ils ont des heures sur la période
     setEmps((e||[]).filter(x => !x.archived_at || (l||[]).some(log => log.user_id === x.id)))
     setAllLogs(l||[])
+    // Toutes les pauses de la période (plusieurs par jour possibles)
+    const ids = (l||[]).map(x => x.id)
+    if (ids.length) {
+      const { data: p } = await supabase.from('time_pauses').select('*').in('time_log_id', ids).order('started_at')
+      setAllPauses(p || [])
+    } else setAllPauses([])
   }
 
-  useEffect(() => { loadData() }, [company, selMonth])
+  useEffect(() => { loadData() }, [company, selMonth, year])
+
+  // Pauses d'un pointage, et texte des débuts / fins (une ligne par pause)
+  function pausesOf(log) { return allPauses.filter(p => p.time_log_id === log.id && p.ended_at) }
+  function pauseTimes(log) {
+    const ps = pausesOf(log)
+    if (ps.length) return {
+      starts: ps.map(p => fmtTime(p.started_at) + (p.kind === 'coupure' ? '*' : '')).join('\n'),
+      ends:   ps.map(p => fmtTime(p.ended_at)).join('\n'),
+    }
+    if (log.pause_start && log.pause_end) return { starts: fmtTime(log.pause_start), ends: fmtTime(log.pause_end) }
+    return { starts: '—', ends: '—' }
+  }
+  const pauseMinOf = log => Math.round(Number(log.pause_minutes || 0))
 
   useEffect(() => {
     if (!company?.sectors_enabled) { setReportSegs([]); return }
@@ -290,9 +314,8 @@ export default function AdminExport() {
             workedDays++
             const nh = log.net_hours||0; totalNet+=nh; weekNet+=nh
 
-            const pauseMin = (log.pause_start && log.pause_end)
-              ? Math.round((new Date(log.pause_end)-new Date(log.pause_start))/60000)
-              : 0
+            const pauseMin = pauseMinOf(log)
+            const pt = pauseTimes(log)
 
             const hIn  = new Date(log.punched_in).getHours()
             const hOut = log.punched_out ? new Date(log.punched_out).getHours() : hIn
@@ -305,8 +328,8 @@ export default function AdminExport() {
 
             rows.push({
               v:[dayLabel,fmtTime(log.punched_in),
-                 pauseMin>0?fmtTime(log.pause_start):'—',
-                 pauseMin>0?fmtTime(log.pause_end):'—',
+                 pauseMin>0?pt.starts:'—',
+                 pauseMin>0?pt.ends:'—',
                  log.punched_out?fmtTime(log.punched_out):'—',
                  pauseMin>0?`${pauseMin} min`:'—',
                  fmtH(nh), log.is_modified?'OUI':'Non', note],
@@ -395,7 +418,7 @@ export default function AdminExport() {
           })
 
           doc.setTextColor(150,150,150); doc.setFont('helvetica','normal'); doc.setFontSize(6)
-          doc.text("Relevé établi conformément aux art. 46 LTr et 73 OLT 1. À conserver 5 ans. Les pauses de moins de 30 minutes ne sont pas mentionnées. Le solde cumulé reporte les heures supplémentaires ou manquantes depuis la date d'embauche.", W/2, 202.5, {align:'center'})
+          doc.text("Relevé établi conformément aux art. 46 LTr et 73 OLT 1. À conserver 5 ans. Toutes les pauses sont mentionnées ; * = coupure entre deux services. Le solde cumulé reporte les heures supplémentaires ou manquantes depuis la date d'embauche.", W/2, 202.5, {align:'center'})
           doc.setTextColor(180,180,180); doc.setFont('helvetica','italic'); doc.setFontSize(6.5)
           doc.text(`Pointly · ${co} · ${monthLabel}`, W/2, 206, {align:'center'})
 
@@ -497,6 +520,11 @@ export default function AdminExport() {
         )}
         <div className="card">
           <div className="card-title">Mois à exporter</div>
+          <div style={{display:'flex',gap:'6px',marginBottom:'10px'}}>
+            {[new Date().getFullYear()-1, new Date().getFullYear()].map(y => (
+              <span key={y} className={`chip ${year===y?'c-on':'c-off'}`} onClick={()=>setYear(y)}>{y}</span>
+            ))}
+          </div>
           <div style={{display:'flex',gap:'6px',flexWrap:'wrap'}}>
             {MONTHS.map((m,i) => (
               <div key={i} onClick={()=>setSelMonth(i)}
@@ -883,9 +911,9 @@ export default function AdminExport() {
         const log = allLogs.find(l=>l.user_id===emp.id&&l.log_date===key)
         if (!log?.punched_in) return
         lines.push([co,monthLabel,emp.full_name,emp.poste||'—',format(day,'dd/MM/yyyy'),
-          fmtTime(log.punched_in),log.pause_start?fmtTime(log.pause_start):'—',log.pause_end?fmtTime(log.pause_end):'—',
+          fmtTime(log.punched_in),pauseMinOf(log)>0?pauseTimes(log).starts.replace(/\n/g,' / '):'—',pauseMinOf(log)>0?pauseTimes(log).ends.replace(/\n/g,' / '):'—',
           log.punched_out?fmtTime(log.punched_out):'—',
-          log.pause_start&&log.pause_end?Math.round((new Date(log.pause_end)-new Date(log.pause_start))/60000)+' min':'—',
+          pauseMinOf(log)>0?pauseMinOf(log)+' min':'—',
           fmtH(log.net_hours||0),log.is_modified?'OUI':'Non',log.remark||''].join(';'))
       })
     })

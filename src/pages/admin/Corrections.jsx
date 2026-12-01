@@ -12,7 +12,8 @@ export default function AdminCorrections() {
   const [emps, setEmps]       = useState([])
   const [editLog, setEditLog] = useState(null)
   const [toast, setToast]     = useState('')
-  const [form, setForm]       = useState({ punched_in:'', pause_start:'', pause_end:'', punched_out:'', remark:'' })
+  const [form, setForm]       = useState({ punched_in:'', punched_out:'', pause_minutes:'', remark:'' })
+  const [editPauses, setEditPauses] = useState([])   // pauses enregistrées du pointage corrigé
   const [cursor, setCursor]   = useState(new Date())
   const [mode, setMode]       = useState('day') // 'day' | 'employee'
   const [selEmpId, setSelEmpId] = useState('')
@@ -67,7 +68,7 @@ export default function AdminCorrections() {
     const existing = empLogs.find(l=>l.log_date===dateStr)
     if (existing) { openEdit(existing); return }
     setEditLog({ id: null, log_date: dateStr, user_id: selEmpId, profiles: emp })
-    setForm({ punched_in:'', pause_start:'', pause_end:'', punched_out:'', remark:'' })
+    setForm({ punched_in:'', punched_out:'', pause_minutes:'', remark:'' }); setEditPauses([])
   }
 
   function openEdit(log) {
@@ -77,18 +78,21 @@ export default function AdminCorrections() {
       return format(parseISO(ts), 'HH:mm')
     }
     setForm({
-      punched_in:   toTime(log.punched_in),
-      pause_start:  toTime(log.pause_start),
-      pause_end:    toTime(log.pause_end),
-      punched_out:  toTime(log.punched_out),
-      remark:       log.remark||'',
+      punched_in:    toTime(log.punched_in),
+      punched_out:   toTime(log.punched_out),
+      pause_minutes: String(Math.round(Number(log.pause_minutes || 0))),
+      remark:        log.remark||'',
     })
+    // Détail des pauses enregistrées (lecture seule, pour aider à corriger le total)
+    setEditPauses([])
+    supabase.from('time_pauses').select('*').eq('time_log_id', log.id).order('started_at')
+      .then(({ data }) => setEditPauses(data || []))
   }
 
   // Ouvre l'édition pour un employé qui n'a AUCUN pointage ce jour-là (oubli total)
   function openAddMissing(emp) {
     setEditLog({ id: null, log_date: dateKey, user_id: emp.id, profiles: emp })
-    setForm({ punched_in:'', pause_start:'', pause_end:'', punched_out:'', remark:'' })
+    setForm({ punched_in:'', punched_out:'', pause_minutes:'', remark:'' }); setEditPauses([])
   }
 
   function toISO(timeStr, baseDate) {
@@ -103,17 +107,13 @@ export default function AdminCorrections() {
     if (!editLog) return
     const base = editLog.log_date
     const pi   = toISO(form.punched_in,  base)
-    const ps   = toISO(form.pause_start, base)
-    const pe   = toISO(form.pause_end,   base)
-    const po   = toISO(form.punched_out, base)
-
-    // Calcul heures nettes
-    let net = null
-    if (pi && po) {
-      const brut  = (new Date(po) - new Date(pi)) / 3600000
-      const pause = (ps && pe) ? (new Date(pe) - new Date(ps)) / 3600000 : 0
-      net = Math.max(0, brut - pause)
+    let   po   = toISO(form.punched_out, base)
+    // Service de nuit (ex. 21:00 → 05:00) : le départ est le lendemain
+    if (pi && po && new Date(po) <= new Date(pi)) {
+      const d = new Date(po); d.setDate(d.getDate() + 1); po = d.toISOString()
     }
+    const pauseMin = Math.max(0, Number(String(form.pause_minutes).replace(',', '.')) || 0)
+    // Les heures nettes sont recalculées par la base à l'enregistrement
 
     // Remarque automatique pour tracer une saisie/correction manuelle
     const AUTO_TAG = 'Heures modifiées manuellement'
@@ -122,12 +122,10 @@ export default function AdminCorrections() {
     else if (!finalRemark.includes(AUTO_TAG)) finalRemark = `${AUTO_TAG} — ${finalRemark}`
 
     const payload = {
-      punched_in:  pi,
-      pause_start: ps,
-      pause_end:   pe,
-      punched_out: po,
-      net_hours:   net,
-      remark:      finalRemark,
+      punched_in:    pi,
+      punched_out:   po,
+      pause_minutes: pauseMin,
+      remark:        finalRemark,
       is_modified: true,
       modified_by: profile.id,
       error_24h:   false,
@@ -219,7 +217,7 @@ export default function AdminCorrections() {
                       <div style={{flex:1}}>
                         <div style={{fontSize:'13px',fontWeight:'600'}}>
                           {fmtTime(log.punched_in)} → {fmtTime(log.punched_out)}
-                          {log.pause_start&&log.pause_end&&` · pause ${fmtTime(log.pause_start)}–${fmtTime(log.pause_end)}`}
+                          {Number(log.pause_minutes)>0 && ` · pauses ${Math.round(Number(log.pause_minutes))} min`}
                         </div>
                         {log.remark && <div style={{fontSize:'11px',color:'var(--text3)',fontStyle:'italic',marginTop:'2px'}}>{log.remark}</div>}
                       </div>
@@ -327,7 +325,7 @@ export default function AdminCorrections() {
                     <div style={{fontSize:'14px',fontWeight:'700'}}>{p?.full_name}</div>
                     <div style={{fontSize:'12px',color:'var(--text2)'}}>
                       {fmtTime(log.punched_in)} → {fmtTime(log.punched_out)}
-                      {log.pause_start&&log.pause_end&&` · pause ${fmtTime(log.pause_start)}–${fmtTime(log.pause_end)}`}
+                      {Number(log.pause_minutes)>0 && ` · pauses ${Math.round(Number(log.pause_minutes))} min`}
                     </div>
                   </div>
                   <div style={{textAlign:'right'}}>
@@ -458,26 +456,23 @@ export default function AdminCorrections() {
                 <div className="il">Départ</div>
                 <input className="if" type="time" value={form.punched_out} onChange={e=>setForm(f=>({...f,punched_out:e.target.value}))} style={{fontSize:'18px',fontWeight:'700',textAlign:'center'}}/>
               </div>
-              <div className="iw">
-                <div className="il">Début pause</div>
-                <input className="if" type="time" value={form.pause_start} onChange={e=>setForm(f=>({...f,pause_start:e.target.value}))}/>
-              </div>
-              <div className="iw">
-                <div className="il">Fin pause</div>
-                <input className="if" type="time" value={form.pause_end} onChange={e=>setForm(f=>({...f,pause_end:e.target.value}))}/>
+              <div className="iw" style={{gridColumn:'1 / -1'}}>
+                <div className="il">Pauses (total en minutes)</div>
+                <input className="if" inputMode="numeric" value={form.pause_minutes} onChange={e=>setForm(f=>({...f,pause_minutes:e.target.value.replace(/[^0-9.,]/g,'')}))} placeholder="Ex: 45"/>
               </div>
             </div>
+            {editPauses.length > 0 && (
+              <div style={{fontSize:'12px',color:'var(--text2)',marginBottom:'10px',lineHeight:'1.6'}}>
+                Pauses enregistrées : {editPauses.map(p => `${format(parseISO(p.started_at),'HH:mm')}–${p.ended_at ? format(parseISO(p.ended_at),'HH:mm') : '…'}${p.kind==='coupure' ? ' (coupure)' : ''}`).join(', ')}
+              </div>
+            )}
             {/* Aperçu calcul */}
             {form.punched_in && form.punched_out && (() => {
               const pi = new Date(`2000-01-01T${form.punched_in}`)
               const po = new Date(`2000-01-01T${form.punched_out}`)
-              const brut = (po-pi)/3600000
-              let pause = 0
-              if (form.pause_start && form.pause_end) {
-                const ps = new Date(`2000-01-01T${form.pause_start}`)
-                const pe = new Date(`2000-01-01T${form.pause_end}`)
-                pause = (pe-ps)/3600000
-              }
+              let brut = (po-pi)/3600000
+              if (brut <= 0) brut += 24   // service de nuit
+              const pause = (Number(String(form.pause_minutes).replace(',', '.')) || 0) / 60
               const net = Math.max(0, brut-pause)
               const ih=Math.floor(net); const im=Math.round((net-ih)*60)
               return (
