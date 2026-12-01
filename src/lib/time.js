@@ -50,3 +50,13 @@ export function punchErrorMessage(err) {
   if (m.toLowerCase().includes('fetch') || m.toLowerCase().includes('network')) return '📡 Connexion instable — réessaie dans quelques secondes'
   return 'Erreur : ' + (m || 'réessaie dans quelques secondes')
 }
+
+// Pause minimale légale (art. 15 LTr) selon le temps de travail de la journée :
+// plus de 5 h 30 → 15 min, plus de 7 h → 30 min, plus de 9 h → 1 h
+export function requiredPauseMin(workedMs) {
+  const h = workedMs / 3600000
+  if (h > 9) return 60
+  if (h > 7) return 30
+  if (h > 5.5) return 15
+  return 0
+}

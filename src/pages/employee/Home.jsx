@@ -10,6 +10,7 @@ import FuelButton from '../../components/FuelButton'
 import TankLevel from '../../components/TankLevel'
 import Cockpit from '../../components/Cockpit'
 import PisteMap from '../../components/PisteMap'
+import LegalPauseNotice from '../../components/LegalPauseNotice'
 
 const MAX_MS = 24 * 60 * 60 * 1000
 
@@ -99,6 +100,7 @@ export default function EmpHome() {
   const canTypeFree = company?.sector_input_mode !== 'locked'
   const mt = company?.theme === 'mountain'   // thème Montagne : cockpit + vocabulaire de cabine
   const pm = company?.theme === 'pistes'     // thème Plan des pistes : plan de montagne
+  const fixedPause = company?.pause_mode === 'fixed' // pause déduite automatiquement, pas de bouton
   const needCode = company?.require_daily_code !== false
 
   function getWorkedMs() { return workedMsOf(log, now) }
@@ -292,6 +294,14 @@ export default function EmpHome() {
               </div>
             </div>
           </Link>
+        )}
+
+        {/* Rappel des pauses obligatoires (art. 15 LTr) */}
+        <LegalPauseNotice log={log} now={now} company={company}/>
+        {fixedPause && (isWorking || isPaused) && (
+          <div style={{fontSize:'12px',color:'var(--text2)',textAlign:'center'}}>
+            <i className="ti ti-coffee"/> Si ta pause fait moins de 30 min, 30 min seront déduites au dépointage (service de plus de 5 h 30)
+          </div>
         )}
 
         {/* ═══ POINTAGE — thème Montagne : cockpit ═══ */}

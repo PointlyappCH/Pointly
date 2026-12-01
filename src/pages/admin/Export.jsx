@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
 import LogoutButton from '../../components/LogoutButton'
+import { requiredPauseMin } from '../../lib/time'
 import {
   format, startOfMonth, endOfMonth, eachDayOfInterval,
   parseISO, getDate, differenceInCalendarMonths
@@ -324,6 +325,9 @@ export default function AdminExport() {
             const flags = []
             if (isSunday) flags.push('Dimanche')
             if (isNight)  flags.push('Nuit')
+            // Pause en dessous du minimum légal (art. 15 LTr), à vérifier
+            const reqPause = requiredPauseMin(nh * 3600000)
+            if (reqPause && pauseMin < reqPause) flags.push(`Pause < ${reqPause} min (LTr)`)
             const note = [flags.join(' + '), log.remark||''].filter(Boolean).join(' · ')
 
             rows.push({

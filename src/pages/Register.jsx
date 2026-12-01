@@ -83,8 +83,9 @@ export default function Register() {
 
         {step === 3 && (
           <div className="card">
-            <div style={{fontSize:'16px',fontWeight:'700',marginBottom:'12px'}}>Pause repas</div>
-            {[{k:'managed',title:'Gérée par l\'employé',sub:'Bouton pause visible sur l\'app'},{k:'fixed',title:'Durée fixe automatique',sub:'30 min déduits automatiquement'}].map(o=>(
+            <div style={{fontSize:'16px',fontWeight:'700',marginBottom:'4px'}}>Pauses</div>
+            <div style={{fontSize:'12px',color:'var(--text2)',marginBottom:'12px'}}>Modifiable à tout moment dans les Réglages.</div>
+            {[{k:'managed',title:'Les employés badgent leurs pauses',sub:'Aucune déduction automatique (recommandé)'},{k:'fixed',title:'Déduire automatiquement 30 min',sub:'Pour tout service de plus de 5 h 30 si la pause badgée est plus courte'}].map(o=>(
               <div key={o.k} onClick={()=>setPauseMode(o.k)} style={{border:`2px solid ${pauseMode===o.k?'var(--accent)':'var(--border)'}`,borderRadius:'var(--rs)',padding:'12px',cursor:'pointer',marginBottom:'8px',transition:'border-color .15s'}}>
                 <div style={{fontSize:'14px',fontWeight:'700'}}>{o.title}</div>
                 <div style={{fontSize:'12px',color:'var(--text2)',marginTop:'2px'}}>{o.sub}</div>

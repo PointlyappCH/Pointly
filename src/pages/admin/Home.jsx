@@ -11,6 +11,7 @@ import TankLevel from '../../components/TankLevel'
 import FleetView from '../../components/FleetView'
 import Cockpit from '../../components/Cockpit'
 import PisteMap from '../../components/PisteMap'
+import LegalPauseNotice from '../../components/LegalPauseNotice'
 
 const MAX_MS = 24 * 60 * 60 * 1000
 
@@ -286,6 +287,8 @@ export default function AdminHome() {
         {company?.theme !== 'mountain' && company?.theme !== 'pistes' && <div style={{fontSize:'14px',color:'var(--text2)'}}>
           Bonjour <strong style={{color:'var(--text)'}}>{firstName}</strong> · {dateLabel}
         </div>}
+
+        <LegalPauseNotice log={myLog} now={now} company={company}/>
 
         {/* MON POINTAGE ADMIN — thèmes Montagne et Plan des pistes : même écran que les employés */}
         {company?.theme === 'mountain' && (

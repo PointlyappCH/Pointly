@@ -291,19 +291,33 @@ export default function AdminSettings() {
           ))}
         </div>
 
-        {/* Pause repas */}
+        {/* Pauses : déduction automatique au choix de l'admin */}
         <div className="card">
-          <div className="card-title">Pause repas</div>
-          {[
-            {k:'managed',title:'Gérée par l\'employé',sub:'Bouton pause visible sur l\'app'},
-            {k:'fixed',  title:'Durée fixe automatique',sub:'30 min déduits automatiquement'},
-          ].map(o=>(
-            <div key={o.k} onClick={()=>setForm(f=>({...f,pause_mode:o.k}))}
-              style={{border:`2px solid ${form.pause_mode===o.k?'var(--accent)':'var(--border)'}`,borderRadius:'var(--rs)',padding:'12px',cursor:'pointer',marginBottom:'8px',transition:'border-color .15s'}}>
-              <div style={{fontSize:'14px',fontWeight:'700'}}>{o.title}</div>
-              <div style={{fontSize:'12px',color:'var(--text2)',marginTop:'2px'}}>{o.sub}</div>
+          <div className="card-title">Pauses</div>
+          <div onClick={()=>setForm(f=>({...f,pause_mode: f.pause_mode==='fixed' ? 'managed' : 'fixed'}))}
+            style={{display:'flex',alignItems:'center',gap:'12px',cursor:'pointer',padding:'4px 0'}}>
+            <div style={{
+              width:'46px',height:'26px',borderRadius:'20px',flexShrink:0,position:'relative',
+              background:form.pause_mode==='fixed'?'var(--accent)':'var(--border)',transition:'background .15s'
+            }}>
+              <div style={{
+                width:'20px',height:'20px',borderRadius:'50%',background:'#fff',position:'absolute',top:'3px',
+                left:form.pause_mode==='fixed'?'23px':'3px',transition:'left .15s',boxShadow:'0 1px 3px rgba(0,0,0,.3)'
+              }}/>
             </div>
-          ))}
+            <div>
+              <div style={{fontSize:'14px',fontWeight:'700'}}>Déduire automatiquement 30 min de pause</div>
+              <div style={{fontSize:'12px',color:'var(--text2)',marginTop:'2px'}}>
+                {form.pause_mode==='fixed'
+                  ? "Activé : au dépointage, si un service dépasse 5 h 30 et que la pause badgée fait moins de 30 min, la pause est portée à 30 min."
+                  : "Désactivé : seules les pauses badgées par les employés sont déduites. Rien n'est retiré automatiquement."}
+              </div>
+            </div>
+          </div>
+          <div style={{fontSize:'11px',color:'var(--text3)',marginTop:'10px',lineHeight:'1.5'}}>
+            Dans tous les cas, le bouton Pause reste disponible et l'app rappelle les pauses légales
+            (art. 15 LTr) sans rien déduire d'elle-même. Les jours où la pause est trop courte sont signalés dans la feuille d'heures.
+          </div>
         </div>
 
         {/* Code de pointage */}
