@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import SheetClose from '../../components/SheetClose'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
@@ -381,7 +382,7 @@ export default function AdminCorrections() {
       {segModal && (
         <div className="modal-bg" onClick={()=>setSegModal(null)}>
           <div className="ms" onClick={e=>e.stopPropagation()}>
-            <div className="mh"/>
+            <div className="mh"/><SheetClose/>
             <div style={{fontSize:'18px',fontWeight:'800',marginBottom:'4px'}}>
               Secteurs — {segModal.log.profiles?.full_name}
             </div>
@@ -441,7 +442,7 @@ export default function AdminCorrections() {
       {editLog && (
         <div className="modal-bg" onClick={()=>setEditLog(null)}>
           <div className="ms" onClick={e=>e.stopPropagation()}>
-            <div className="mh"/>
+            <div className="mh"/><SheetClose/>
             <div style={{fontSize:'18px',fontWeight:'800',marginBottom:'4px'}}>
               Corriger — {editLog.profiles?.full_name}
             </div>

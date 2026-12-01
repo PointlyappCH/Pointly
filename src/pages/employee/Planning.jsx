@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import SheetClose from '../../components/SheetClose'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
@@ -237,7 +238,7 @@ export default function EmpPlanning() {
       {dayDetail && (
         <div className="modal-bg" onClick={()=>setDayDetail(null)}>
           <div className="ms" onClick={e=>e.stopPropagation()}>
-            <div className="mh"/>
+            <div className="mh"/><SheetClose/>
             <div style={{fontSize:'18px',fontWeight:'800',marginBottom:'4px'}}>
               {format(dayDetail.date,'EEEE d MMMM',{locale:fr})}
             </div>

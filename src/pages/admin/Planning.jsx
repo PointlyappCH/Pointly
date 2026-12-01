@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import SheetClose from '../../components/SheetClose'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
@@ -331,7 +332,7 @@ export default function AdminPlanning() {
       {modalNote && (
         <div className="modal-bg" onClick={()=>setModalNote(null)}>
           <div className="ms" onClick={e=>e.stopPropagation()}>
-            <div className="mh"/>
+            <div className="mh"/><SheetClose/>
             <div style={{fontSize:'18px',fontWeight:'800',marginBottom:'4px'}}>Note du jour</div>
             <div style={{fontSize:'13px',color:'var(--text2)',marginBottom:'16px'}}>{format(modalNote.date,'EEEE d MMMM',{locale:fr})}</div>
             <textarea className="if" rows="2" style={{marginBottom:'12px'}} value={noteForm.content} onChange={e=>setNoteForm(f=>({...f,content:e.target.value}))} placeholder="Ex: Livraison 14h, réunion équipe…"/>
@@ -353,7 +354,7 @@ export default function AdminPlanning() {
       {quickTask && (
         <div className="modal-bg" onClick={()=>setQuickTask(null)}>
           <div className="ms" onClick={e=>e.stopPropagation()}>
-            <div className="mh"/>
+            <div className="mh"/><SheetClose/>
             <div style={{fontSize:'18px',fontWeight:'800',marginBottom:'4px'}}>Ajouter une tâche</div>
             <div style={{fontSize:'13px',color:'var(--text2)',marginBottom:'16px'}}>
               {format(quickTask.date,'EEEE d MMMM',{locale:fr})}

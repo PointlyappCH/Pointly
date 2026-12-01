@@ -198,9 +198,13 @@ textarea.if { resize: none; }
 .mout  { background: var(--accent); color: var(--on-accent); border-bottom-right-radius: 4px; }
 
 /* ── Modal ── */
-.modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 100; display: flex; align-items: flex-end; justify-content: center; }
-.ms { background: var(--surface); border-radius: 24px 24px 0 0; padding: 20px 20px calc(28px + env(safe-area-inset-bottom,0px)); width: 100%; max-width: 430px; max-height: 92dvh; overflow-y: auto; }
+.modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 300; display: flex; align-items: flex-end; justify-content: center; }
+.ms { position: relative; background: var(--surface); border-radius: 24px 24px 0 0; padding: 20px 20px calc(28px + env(safe-area-inset-bottom,0px)); width: 100%; max-width: 430px; max-height: 92dvh; overflow-y: auto; }
 .mh { width: 36px; height: 4px; border-radius: 2px; background: var(--border); margin: 0 auto 18px; }
+/* Croix de fermeture des fenêtres */
+.ms-x { position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; border-radius: 50%; border: none; background: var(--surface2, var(--bg)); color: var(--text2); display: flex; align-items: center; justify-content: center; cursor: pointer; z-index: 2; }
+.ms-x i { font-size: 18px; }
+.ms-x:active { transform: scale(.94); }
 
 /* ── Login ── */
 .login-bg { background: linear-gradient(155deg,#0A0A1A 0%,#1A1A2E 55%,#252550 100%); min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 32px 24px; }
@@ -232,7 +236,7 @@ textarea.if { resize: none; }
 .ok-bar  { background: var(--green-bg); border: 1px solid var(--green); border-radius: var(--rs); padding: 10px 14px; font-size: 13px; color: var(--green-ink); font-weight: 500; }
 
 /* ── Toast ── */
-.toast { position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%); background: var(--accent); color: var(--on-accent); padding: 11px 22px; border-radius: 24px; font-size: 14px; font-weight: 700; white-space: nowrap; z-index: 200; box-shadow: 0 4px 24px rgba(0,0,0,.25); pointer-events: none; animation: toast-in .2s ease; }
+.toast { position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%); background: var(--accent); color: var(--on-accent); padding: 11px 22px; border-radius: 24px; font-size: 14px; font-weight: 700; white-space: nowrap; z-index: 400; box-shadow: 0 4px 24px rgba(0,0,0,.25); pointer-events: none; animation: toast-in .2s ease; }
 @keyframes toast-in { from { opacity:0; transform: translateX(-50%) translateY(10px); } to { opacity:1; transform: translateX(-50%) translateY(0); } }
 
 /* ── Emp row ── */

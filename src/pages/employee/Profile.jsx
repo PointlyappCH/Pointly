@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import SheetClose from '../../components/SheetClose'
 import LogoutButton from '../../components/LogoutButton'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
@@ -223,7 +224,7 @@ export default function EmpProfile() {
       {showEdit && (
         <div className="modal-bg" onClick={()=>setShowEdit(false)}>
           <div className="ms" onClick={e=>e.stopPropagation()}>
-            <div className="mh"/>
+            <div className="mh"/><SheetClose/>
             <div style={{fontSize:'18px',fontWeight:'800',marginBottom:'16px'}}>Modifier mon profil</div>
 
             {/* Aperçu avatar */}
@@ -268,7 +269,7 @@ export default function EmpProfile() {
       {showPwd && (
         <div className="modal-bg" onClick={()=>setShowPwd(false)}>
           <div className="ms" onClick={e=>e.stopPropagation()}>
-            <div className="mh"/>
+            <div className="mh"/><SheetClose/>
             <div style={{fontSize:'18px',fontWeight:'800',marginBottom:'4px'}}>Changer mon mot de passe</div>
             <div style={{fontSize:'13px',color:'var(--text2)',marginBottom:'16px'}}>Minimum 6 caractères</div>
             {pwdErr && <div className="err-bar" style={{marginBottom:'12px'}}>{pwdErr}</div>}

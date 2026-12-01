@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import SheetClose from './SheetClose'
 
 // Bouton « Déconnexion » avec confirmation, pour éviter de se déconnecter par erreur
 // (et de devoir retaper son mot de passe sur le terrain).
@@ -23,7 +24,7 @@ export default function LogoutButton({ onConfirm }) {
       {ask && (
         <div className="modal-bg" onClick={()=>setAsk(false)}>
           <div className="ms" onClick={e=>e.stopPropagation()}>
-            <div className="mh"/>
+            <div className="mh"/><SheetClose/>
             <div style={{textAlign:'center',padding:'4px 0 16px'}}>
               <div style={{width:'52px',height:'52px',borderRadius:'50%',background:'var(--red-bg)',display:'flex',alignItems:'center',justifyContent:'center',margin:'0 auto 12px'}}>
                 <i className="ti ti-logout" style={{fontSize:'24px',color:'var(--red)'}}/>

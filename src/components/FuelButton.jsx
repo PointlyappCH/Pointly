@@ -1,4 +1,5 @@
 import { useEffect, useState, forwardRef, useImperativeHandle } from 'react'
+import SheetClose from './SheetClose'
 import { supabase } from '../lib/supabase'
 import { format, parseISO, startOfDay } from 'date-fns'
 import { getTankLevels, loadFuelTypes, fmtLiters } from '../lib/fuel'
@@ -241,7 +242,7 @@ const FuelButton = forwardRef(function FuelButton({ profile, company, onToast, h
       {open && (
         <div className="modal-bg" onClick={()=>setOpen(false)}>
           <div className="ms" onClick={e=>e.stopPropagation()}>
-            <div className="mh"/>
+            <div className="mh"/><SheetClose/>
             <div style={{display:'flex',alignItems:'center',gap:'12px',marginBottom:'16px'}}>
               <div style={{width:'46px',height:'46px',borderRadius:'50%',background:'var(--orange-bg)',display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}}>
                 <i className={`ti ${isTank?'ti-droplet':'ti-gas-station'}`} style={{fontSize:'22px',color:'var(--orange)'}}/>

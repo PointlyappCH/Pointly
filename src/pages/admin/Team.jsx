@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import SheetClose from '../../components/SheetClose'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
@@ -399,7 +400,7 @@ export default function AdminTeam() {
       {profileEmp && (
         <div className="modal-bg" onClick={()=>setProfileEmp(null)}>
           <div className="ms" onClick={e=>e.stopPropagation()}>
-            <div className="mh"/>
+            <div className="mh"/><SheetClose/>
 
             {/* En-tête profil */}
             <div style={{textAlign:'center',padding:'8px 0 16px'}}>
@@ -451,7 +452,7 @@ export default function AdminTeam() {
       {showAdd && (
         <div className="modal-bg" onClick={()=>setShowAdd(false)}>
           <div className="ms" onClick={e=>e.stopPropagation()}>
-            <div className="mh"/>
+            <div className="mh"/><SheetClose/>
             <div style={{fontSize:'18px',fontWeight:'800',marginBottom:'4px'}}>Ajouter un employé</div>
             <div style={{fontSize:'13px',color:'var(--text2)',marginBottom:'16px'}}>Un lien d'invitation sera généré après création</div>
             {err && <div className="err-bar" style={{marginBottom:'12px'}}>{err}</div>}
@@ -470,7 +471,7 @@ export default function AdminTeam() {
       {editEmp && (
         <div className="modal-bg" onClick={()=>setEditEmp(null)}>
           <div className="ms" onClick={e=>e.stopPropagation()}>
-            <div className="mh"/>
+            <div className="mh"/><SheetClose/>
             <div style={{fontSize:'18px',fontWeight:'800',marginBottom:'4px'}}>Modifier {editEmp.full_name}</div>
             {err && <div className="err-bar" style={{marginBottom:'12px'}}>{err}</div>}
             <form onSubmit={handleEdit}>
@@ -488,7 +489,7 @@ export default function AdminTeam() {
       {inviteEmp && (
         <div className="modal-bg" onClick={()=>setInviteEmp(null)}>
           <div className="ms" onClick={e=>e.stopPropagation()}>
-            <div className="mh"/>
+            <div className="mh"/><SheetClose/>
             <div style={{fontSize:'18px',fontWeight:'800',marginBottom:'4px'}}>🎉 {inviteEmp.name} ajouté(e) !</div>
             <div style={{fontSize:'13px',color:'var(--text2)',marginBottom:'16px'}}>Envoyez ces accès par WhatsApp, SMS ou email</div>
 
@@ -542,7 +543,7 @@ Connecte-toi et change ton mot de passe dans ton profil !`}
       {resetEmp && (
         <div className="modal-bg" onClick={()=>setResetEmp(null)}>
           <div className="ms" onClick={e=>e.stopPropagation()}>
-            <div className="mh"/>
+            <div className="mh"/><SheetClose/>
             <div style={{fontSize:'18px',fontWeight:'800',marginBottom:'4px'}}>Réinitialiser le mot de passe</div>
             <div style={{fontSize:'13px',color:'var(--text2)',marginBottom:'16px'}}>{resetEmp.full_name} · {resetEmp.email}</div>
             <div className="iw" style={{marginBottom:'16px'}}>
@@ -563,7 +564,7 @@ Connecte-toi et change ton mot de passe dans ton profil !`}
       {confirmDelete && (
         <div className="modal-bg" onClick={()=>setConfirmDelete(null)}>
           <div className="ms" onClick={e=>e.stopPropagation()}>
-            <div className="mh"/>
+            <div className="mh"/><SheetClose/>
             <div style={{textAlign:'center',padding:'8px 0 16px'}}>
               <div style={{width:'56px',height:'56px',borderRadius:'50%',background:'var(--red-bg)',display:'flex',alignItems:'center',justifyContent:'center',margin:'0 auto 14px'}}>
                 <i className="ti ti-archive" style={{fontSize:'26px',color:'var(--red)'}}/>

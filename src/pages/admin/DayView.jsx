@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import SheetClose from '../../components/SheetClose'
 import { Link, useSearchParams, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
@@ -397,7 +398,7 @@ export default function DayView() {
       {shiftModal && (
         <div className="modal-bg" onClick={()=>setShiftModal(null)}>
           <div className="ms" onClick={e=>e.stopPropagation()}>
-            <div className="mh"/>
+            <div className="mh"/><SheetClose/>
             <div style={{fontSize:'18px',fontWeight:'800',marginBottom:'4px'}}>
               {shifts.find(s=>s.user_id===shiftForm.userId)?'Modifier':'Ajouter'} un shift
             </div>
@@ -457,7 +458,7 @@ export default function DayView() {
       {taskModal && (
         <div className="modal-bg" onClick={()=>setTaskModal(null)}>
           <div className="ms" onClick={e=>e.stopPropagation()}>
-            <div className="mh"/>
+            <div className="mh"/><SheetClose/>
             <div style={{fontSize:'18px',fontWeight:'800',marginBottom:'4px'}}>
               {taskModal.task ? 'Modifier' : 'Ajouter'} une tâche
             </div>

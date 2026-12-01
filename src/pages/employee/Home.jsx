@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from 'react'
+import SheetClose from '../../components/SheetClose'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
@@ -480,7 +481,7 @@ export default function EmpHome() {
       {showCodeModal && (
         <div className="modal-bg" onClick={()=>setShowCodeModal(false)}>
           <div className="ms" onClick={e=>e.stopPropagation()}>
-            <div className="mh"/>
+            <div className="mh"/><SheetClose/>
             <div style={{display:'flex',alignItems:'center',gap:'12px',marginBottom:'16px'}}>
               <div style={{width:'46px',height:'46px',borderRadius:'50%',background:'var(--blue-bg)',display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}}>
                 <i className={`ti ${needCode?'ti-shield-lock':'ti-map-pin'}`} style={{fontSize:'22px',color:'var(--blue)'}}/>
@@ -541,7 +542,7 @@ export default function EmpHome() {
       {showSectorModal && (
         <div className="modal-bg" onClick={()=>setShowSectorModal(false)}>
           <div className="ms" onClick={e=>e.stopPropagation()}>
-            <div className="mh"/>
+            <div className="mh"/><SheetClose/>
             <div style={{display:'flex',alignItems:'center',gap:'12px',marginBottom:'16px'}}>
               <div style={{width:'46px',height:'46px',borderRadius:'50%',background:'var(--blue-bg)',display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}}>
                 <i className="ti ti-map-pin" style={{fontSize:'22px',color:'var(--blue)'}}/>
@@ -598,7 +599,7 @@ export default function EmpHome() {
       {showDepoint && (
         <div className="modal-bg" onClick={()=>setShowDepoint(false)}>
           <div className="ms" onClick={e=>e.stopPropagation()}>
-            <div className="mh"/>
+            <div className="mh"/><SheetClose/>
             <div style={{display:'flex',alignItems:'center',gap:'12px',marginBottom:'16px'}}>
               <div style={{width:'46px',height:'46px',borderRadius:'50%',background:'var(--red-bg)',display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}}>
                 <i className="ti ti-player-stop" style={{fontSize:'22px',color:'var(--red)'}}/>

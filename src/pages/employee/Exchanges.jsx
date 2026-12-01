@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import SheetClose from '../../components/SheetClose'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
@@ -162,7 +163,7 @@ export default function EmpExchanges() {
       {showNew && (
         <div className="modal-bg" onClick={()=>setShowNew(false)}>
           <div className="ms" onClick={e=>e.stopPropagation()}>
-            <div className="mh"/>
+            <div className="mh"/><SheetClose/>
             <div style={{fontSize:'18px',fontWeight:'800',marginBottom:'4px'}}>Demander un échange</div>
             <div style={{fontSize:'13px',color:'var(--text2)',marginBottom:'16px'}}>Choisissez votre shift à donner et le collègue</div>
             <div style={{display:'flex',flexDirection:'column',gap:'10px'}}>
