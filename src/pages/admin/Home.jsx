@@ -4,6 +4,8 @@ import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
 import { format, parseISO } from 'date-fns'
 import { fr } from 'date-fns/locale'
+import FuelButton from '../../components/FuelButton'
+import TankLevel from '../../components/TankLevel'
 
 const MAX_MS = 24 * 60 * 60 * 1000
 
@@ -336,6 +338,10 @@ export default function AdminHome() {
             </div>
           )}
         </div>
+
+        {/* Carburant — si l'option est activée */}
+        <FuelButton profile={profile} company={company} onToast={showToast}/>
+        <TankLevel company={company} isAdmin/>
 
         {/* Historique des secteurs du jour */}
         {company?.sectors_enabled && segments.length > 0 && (

@@ -2,18 +2,26 @@ import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
+import { getTankLevels, loadFuelTypes, fmtLiters } from '../../lib/fuel'
 
 export default function AdminSettings() {
-  const { profile, company } = useAuth()
+  const { profile, company, refreshProfile } = useAuth()
   const [toast, setToast]   = useState('')
   const [loading, setLoading] = useState(false)
   const [form, setForm] = useState({
-    name: '', sector: 'Restauration', pause_mode: 'managed', brand_color: '#1A1A2E', sectors_enabled: false, sector_input_mode: 'free', require_daily_code: true
+    name: '', sector: 'Restauration', pause_mode: 'managed', brand_color: '#1A1A2E', sectors_enabled: false, sector_input_mode: 'free', require_daily_code: true, fuel_enabled: false, fuel_source_mode: 'tank'
   })
   const [postes, setPostes] = useState([])
   const [zones, setZones] = useState([])
   const [newZone, setNewZone] = useState('')
   const [newPoste, setNewPoste] = useState('')
+  const [vehicles, setVehicles] = useState([])
+  const [newVehicle, setNewVehicle] = useState('')
+  const [newVehicleUnit, setNewVehicleUnit] = useState('km')
+  const [fuelTypes, setFuelTypes] = useState([])
+  const [tankLevels, setTankLevels] = useState({})
+  const [newFuel, setNewFuel] = useState('')
+  const [gauges, setGauges] = useState({})   // saisie jauge par carburant
 
   function showToast(msg){ setToast(msg); setTimeout(()=>setToast(''),2800) }
   function set(k){ return e => setForm(f=>({...f,[k]:e.target.value})) }
@@ -28,10 +36,14 @@ export default function AdminSettings() {
         sectors_enabled: company.sectors_enabled || false,
         sector_input_mode: company.sector_input_mode || 'free',
         require_daily_code: company.require_daily_code !== false,
+        fuel_enabled: company.fuel_enabled || false,
+        fuel_source_mode: company.fuel_source_mode || 'tank',
       })
     }
     loadPostes()
     loadZones()
+    loadVehicles()
+    loadFuel()
   }, [company])
 
   async function loadPostes() {
@@ -46,6 +58,71 @@ export default function AdminSettings() {
     const { data } = await supabase.from('sectors')
       .select('*').eq('company_id', company.id).order('name')
     setZones(data || [])
+  }
+
+  async function loadVehicles() {
+    if (!company) return
+    const { data } = await supabase.from('vehicles')
+      .select('*').eq('company_id', company.id).order('name')
+    setVehicles(data || [])
+  }
+
+  async function addVehicle() {
+    if (!newVehicle.trim() || !company) return
+    const { error } = await supabase.from('vehicles')
+      .insert({ company_id: company.id, name: newVehicle.trim(), meter_unit: newVehicleUnit })
+    if (error) {
+      showToast(error.code === '23505' ? 'Ce véhicule existe déjà' : 'Erreur : '+error.message)
+      return
+    }
+    setNewVehicle(''); loadVehicles(); showToast('Véhicule ajouté ✅')
+  }
+
+  async function toggleVehicleActive(v) {
+    await supabase.from('vehicles').update({ is_active: !v.is_active }).eq('id', v.id)
+    loadVehicles()
+  }
+
+  async function deleteVehicle(id) {
+    await supabase.from('vehicles').delete().eq('id', id)
+    loadVehicles()
+  }
+
+  const numOrNull = v => { const n = Number(String(v).replace(/\s/g,'').replace(',','.')); return String(v).trim()==='' || !Number.isFinite(n) ? null : n }
+
+  async function loadFuel() {
+    if (!company) return
+    const t = await loadFuelTypes(company, false)
+    setFuelTypes(t)
+    setTankLevels(await getTankLevels(company, t.filter(x => x.is_active)))
+  }
+
+  async function addFuel() {
+    if (!newFuel.trim() || !company) return
+    const { error } = await supabase.from('fuel_types').insert({ company_id: company.id, name: newFuel.trim() })
+    if (error) { showToast(error.code === '23505' ? 'Ce carburant existe déjà' : 'Erreur : '+error.message); return }
+    setNewFuel(''); loadFuel(); showToast('Carburant ajouté ✅')
+  }
+
+  async function updateFuel(id, patch) {
+    const { error } = await supabase.from('fuel_types').update(patch).eq('id', id)
+    if (error) { showToast('Erreur : '+error.message); return false }
+    loadFuel(); return true
+  }
+
+  async function deleteFuel(id) {
+    await supabase.from('fuel_types').delete().eq('id', id)
+    loadFuel()
+  }
+
+  // Recale le stock sur le niveau lu à la jauge : point de départ du calcul
+  async function setTankGauge(t) {
+    const n = numOrNull(gauges[t.id] ?? '')
+    if (n === null || n < 0) { showToast('Indique le niveau lu sur la jauge'); return }
+    if (await updateFuel(t.id, { start_liters: n, start_at: new Date().toISOString() })) {
+      setGauges(g => ({ ...g, [t.id]: '' }))
+      showToast(`Niveau ${t.name} enregistré ✅`)
+    }
   }
 
   async function addZone() {
@@ -78,12 +155,14 @@ export default function AdminSettings() {
     if (!company) return
     setLoading(true)
     const { error } = await supabase.from('companies')
-      .update({ name: form.name, sector: form.sector, pause_mode: form.pause_mode, brand_color: form.brand_color, sectors_enabled: form.sectors_enabled, sector_input_mode: form.sector_input_mode, require_daily_code: form.require_daily_code })
+      .update({ name: form.name, sector: form.sector, pause_mode: form.pause_mode, brand_color: form.brand_color, sectors_enabled: form.sectors_enabled, sector_input_mode: form.sector_input_mode, require_daily_code: form.require_daily_code, fuel_enabled: form.fuel_enabled, fuel_source_mode: form.fuel_source_mode })
       .eq('id', company.id)
     setLoading(false)
     if (error) { showToast('Erreur : '+error.message); return }
     // Appliquer la couleur
     document.documentElement.style.setProperty('--accent', form.brand_color)
+    // Recharge l'entreprise pour que les options (secteurs, carburant…) s'appliquent tout de suite
+    if (refreshProfile) await refreshProfile()
     showToast('Réglages sauvegardés ✅')
   }
 
@@ -279,6 +358,162 @@ export default function AdminSettings() {
               </div>
             </div>
           </>
+        )}
+
+        {/* Carburant */}
+        <div className="card">
+          <div className="card-title">Carburant</div>
+          <div onClick={()=>setForm(f=>({...f,fuel_enabled:!f.fuel_enabled}))}
+            style={{display:'flex',alignItems:'center',gap:'12px',cursor:'pointer',padding:'4px 0'}}>
+            <div style={{
+              width:'46px',height:'26px',borderRadius:'20px',flexShrink:0,position:'relative',
+              background:form.fuel_enabled?'var(--accent)':'var(--border)',transition:'background .15s'
+            }}>
+              <div style={{
+                width:'20px',height:'20px',borderRadius:'50%',background:'#fff',position:'absolute',top:'3px',
+                left:form.fuel_enabled?'23px':'3px',transition:'left .15s',boxShadow:'0 1px 3px rgba(0,0,0,.3)'
+              }}/>
+            </div>
+            <div>
+              <div style={{fontSize:'14px',fontWeight:'700'}}>Activer le suivi des pleins</div>
+              <div style={{fontSize:'12px',color:'var(--text2)',marginTop:'2px'}}>
+                Ajoute un bouton « Faire le plein » sous la pointeuse : litres, kilométrage ou heures machine, index de la pompe. Les pleins apparaissent dans l'export.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {form.fuel_enabled && (
+          <div className="card">
+            <div className="card-title">Où faites-vous le plein ?</div>
+            {[
+              {k:'tank',    title:'À notre citerne',     sub:'Suivi du stock, index pompe, remplissages de la citerne'},
+              {k:'station', title:'En station-service',  sub:'Juste les litres et le compteur du véhicule'},
+              {k:'both',    title:'Les deux',            sub:'L\'employé indique à chaque plein d\'où vient le carburant'},
+            ].map(o=>(
+              <div key={o.k} onClick={()=>setForm(f=>({...f,fuel_source_mode:o.k}))}
+                style={{border:`2px solid ${form.fuel_source_mode===o.k?'var(--accent)':'var(--border)'}`,borderRadius:'var(--rs)',padding:'12px',cursor:'pointer',marginBottom:'8px',transition:'border-color .15s'}}>
+                <div style={{fontSize:'14px',fontWeight:'700'}}>{o.title}</div>
+                <div style={{fontSize:'12px',color:'var(--text2)',marginTop:'2px'}}>{o.sub}</div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {form.fuel_enabled && (
+          <div className="card">
+            <div className="card-title">Carburants ({fuelTypes.length})</div>
+            <div style={{display:'flex',gap:'8px',marginBottom:'12px'}}>
+              <input className="if" style={{flex:1}} value={newFuel}
+                onChange={e=>setNewFuel(e.target.value)}
+                onKeyDown={e=>{ if(e.key==='Enter') addFuel() }}
+                placeholder="Ex: Diesel, AdBlue, Essence"/>
+              <button className="btn btn-p btn-sm" onClick={addFuel}><i className="ti ti-plus"/></button>
+            </div>
+            {fuelTypes.length===0 && (
+              <div style={{fontSize:'13px',color:'var(--text3)'}}>
+                Ajoutez vos carburants : chacun aura sa propre citerne et sa propre section dans l'export.
+              </div>
+            )}
+
+            {fuelTypes.map(t => (
+              <div key={t.id} style={{border:'1.5px solid var(--border)',borderRadius:'var(--rs)',padding:'12px',marginBottom:'10px',opacity:t.is_active?1:.55}}>
+                <div style={{display:'flex',alignItems:'center',gap:'10px',marginBottom: form.fuel_source_mode!=='station' && t.is_active ? '10px' : 0}}>
+                  <i className="ti ti-droplet" style={{fontSize:'18px',color:'var(--orange)'}}/>
+                  <div style={{flex:1,fontSize:'15px',fontWeight:'800',textDecoration:t.is_active?'none':'line-through'}}>{t.name}</div>
+                  {form.fuel_source_mode!=='station' && t.is_active && (
+                    <span style={{fontSize:'15px',fontWeight:'800',fontFamily:'var(--mono)'}}>
+                      {tankLevels[t.id]==null ? '— L' : `≈ ${fmtLiters(tankLevels[t.id])} L`}
+                    </span>
+                  )}
+                  <button className="btn btn-s btn-sm" onClick={()=>updateFuel(t.id,{ is_active: !t.is_active })} title={t.is_active?'Désactiver':'Réactiver'}>
+                    <i className={`ti ${t.is_active?'ti-eye-off':'ti-eye'}`}/>
+                  </button>
+                  <button className="btn btn-s btn-sm" style={{color:'var(--red)'}} onClick={()=>deleteFuel(t.id)} title="Supprimer">
+                    <i className="ti ti-trash"/>
+                  </button>
+                </div>
+
+                {form.fuel_source_mode!=='station' && t.is_active && (
+                  <>
+                    <div className="il" style={{marginBottom:'5px'}}>Niveau lu sur la jauge maintenant (L)</div>
+                    <div style={{display:'flex',gap:'8px',marginBottom:'5px'}}>
+                      <input className="if" style={{flex:1}} inputMode="decimal" value={gauges[t.id] ?? ''}
+                        onChange={e=>setGauges(g=>({...g,[t.id]:e.target.value}))} placeholder="Ex: 1 850"/>
+                      <button className="btn btn-p btn-sm" onClick={()=>setTankGauge(t)}><i className="ti ti-check"/>Recaler</button>
+                    </div>
+                    <div style={{fontSize:'11px',color:'var(--text3)',marginBottom:'10px'}}>
+                      {t.start_at
+                        ? `Dernier relevé : ${fmtLiters(t.start_liters)} L le ${new Date(t.start_at).toLocaleDateString('fr-CH')}`
+                        : 'Aucun relevé — saisissez le niveau actuel pour démarrer le suivi du stock'}
+                    </div>
+                    <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px'}}>
+                      <div className="iw"><div className="il">Capacité (L)</div>
+                        <input className="if" inputMode="decimal" defaultValue={t.capacity ?? ''} placeholder="Optionnel"
+                          onBlur={e=>{ const n=numOrNull(e.target.value); if(n!==(t.capacity??null)) updateFuel(t.id,{ capacity:n }) }}/>
+                      </div>
+                      <div className="iw"><div className="il">Alerte sous (L)</div>
+                        <input className="if" inputMode="decimal" defaultValue={t.alert_liters ?? ''} placeholder="Optionnel"
+                          onBlur={e=>{ const n=numOrNull(e.target.value); if(n!==(t.alert_liters??null)) updateFuel(t.id,{ alert_liters:n }) }}/>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+            ))}
+
+            {form.fuel_source_mode!=='station' && (
+              <div style={{fontSize:'11px',color:'var(--text3)',lineHeight:'1.5'}}>
+                Le stock est estimé : dernier niveau lu + remplissages − pleins pris à la citerne.
+                Recalez de temps en temps sur la jauge pour corriger les petits écarts.
+              </div>
+            )}
+          </div>
+        )}
+
+        {form.fuel_enabled && (
+          <div className="card">
+            <div className="card-title">Mes véhicules et machines ({vehicles.length})</div>
+            <div style={{display:'flex',gap:'8px',marginBottom:'8px'}}>
+              <input className="if" style={{flex:1}} value={newVehicle}
+                onChange={e=>setNewVehicle(e.target.value)}
+                onKeyDown={e=>{ if(e.key==='Enter') addVehicle() }}
+                placeholder="Ex: Tracteur John Deere"/>
+              <button className="btn btn-p btn-sm" onClick={addVehicle}><i className="ti ti-plus"/></button>
+            </div>
+            <div style={{display:'flex',gap:'8px',marginBottom:'12px'}}>
+              <span className={`chip ${newVehicleUnit==='km'?'c-on':'c-off'}`} onClick={()=>setNewVehicleUnit('km')}>Compteur en km</span>
+              <span className={`chip ${newVehicleUnit==='h'?'c-on':'c-off'}`} onClick={()=>setNewVehicleUnit('h')}>Compteur en heures</span>
+            </div>
+
+            {vehicles.length===0 && (
+              <div style={{fontSize:'13px',color:'var(--text3)'}}>
+                Aucun véhicule — sans liste, l'équipe tape le nom à chaque plein
+              </div>
+            )}
+
+            {vehicles.map(v=>(
+              <div key={v.id} style={{display:'flex',alignItems:'center',gap:'10px',padding:'10px 0',borderBottom:'1px solid var(--border)'}}>
+                <i className={`ti ${v.meter_unit==='h'?'ti-tractor':'ti-car'}`} style={{fontSize:'18px',color:'var(--text2)'}}/>
+                <div style={{flex:1}}>
+                  <div style={{fontSize:'14px',fontWeight:'700',color: v.is_active ? 'var(--text)' : 'var(--text3)', textDecoration: v.is_active ? 'none' : 'line-through'}}>
+                    {v.name}
+                  </div>
+                  <div style={{fontSize:'11px',color:'var(--text3)'}}>{v.meter_unit==='h'?'Heures machine':'Kilométrage'}</div>
+                </div>
+                <button className="btn btn-s btn-sm" onClick={()=>toggleVehicleActive(v)} title={v.is_active?'Désactiver':'Réactiver'}>
+                  <i className={`ti ${v.is_active?'ti-eye-off':'ti-eye'}`}/>
+                </button>
+                <button className="btn btn-s btn-sm" style={{color:'var(--red)'}} onClick={()=>deleteVehicle(v.id)} title="Supprimer">
+                  <i className="ti ti-trash"/>
+                </button>
+              </div>
+            ))}
+
+            <div style={{fontSize:'11px',color:'var(--text3)',marginTop:'10px',lineHeight:'1.5'}}>
+              Supprimer un véhicule ne modifie pas les pleins déjà enregistrés.
+            </div>
+          </div>
         )}
 
         {/* Postes de travail */}

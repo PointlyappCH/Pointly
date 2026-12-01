@@ -41,6 +41,7 @@ export default function AdminExport() {
   const [selMonth, setSelMonth] = useState(new Date().getMonth())
   const [reportScope, setReportScope] = useState('month')
   const [reportSegs, setReportSegs] = useState([])
+  const [fuelLogs, setFuelLogs] = useState([])
   const [emps, setEmps]         = useState([])
   const [allLogs, setAllLogs]   = useState([])
   const [generating, setGenerating] = useState(false)
@@ -80,6 +81,58 @@ export default function AdminExport() {
       .lte('started_at', to.toISOString())
       .then(({ data }) => setReportSegs(data || []))
   }, [company, selMonth, year, reportScope])
+
+  // Pleins du mois sélectionné (module carburant)
+  useEffect(() => {
+    if (!company?.fuel_enabled) { setFuelLogs([]); return }
+    const from = new Date(year, selMonth, 1)
+    const to   = new Date(year, selMonth + 1, 0, 23, 59, 59)
+    supabase.from('fuel_logs').select('*, profiles!fuel_logs_user_id_fkey(full_name)')
+      .eq('company_id', company.id)
+      .gte('filled_at', from.toISOString())
+      .lte('filled_at', to.toISOString())
+      .order('filled_at')
+      .then(({ data }) => setFuelLogs(data || []))
+  }, [company, selMonth, year])
+
+  // Groupes par carburant (Diesel, AdBlue…) : chaque carburant a sa section dans l'export.
+  // Synthèse par véhicule dans chaque groupe : litres, distance / heures, consommation indicative.
+  // La consommation exclut le premier plein du mois (on ne sait pas depuis quand il roulait).
+  function fuelGroups() {
+    const groups = {}
+    fuelLogs.forEach(f => {
+      const k = f.fuel_type_name || 'Carburant'
+      if (!groups[k]) groups[k] = { name: k, logs: [] }
+      groups[k].logs.push(f)
+    })
+    return Object.values(groups).map(g => {
+      const vehicleLogs = g.logs.filter(f => f.kind !== 'tank')
+      const tankLogs    = g.logs.filter(f => f.kind === 'tank')
+      const map = {}
+      vehicleLogs.forEach(f => {
+        const k = f.vehicle_name
+        if (!map[k]) map[k] = { vehicle: k, unit: f.meter_unit, fills: [], liters: 0 }
+        map[k].fills.push(f); map[k].liters += Number(f.liters || 0)
+      })
+      const vehicles = Object.values(map).map(v => {
+        const withMeter = v.fills.filter(f => f.meter_value != null)
+        let usage = null, conso = null
+        if (withMeter.length >= 2) {
+          usage = withMeter[withMeter.length-1].meter_value - withMeter[0].meter_value
+          const litersAfterFirst = withMeter.slice(1).reduce((a,f)=>a+Number(f.liters||0),0)
+          if (usage > 0) conso = v.unit === 'km' ? litersAfterFirst / usage * 100 : litersAfterFirst / usage
+        }
+        return { ...v, count: v.fills.length, usage, conso }
+      }).sort((a,b) => b.liters - a.liters)
+      return {
+        ...g, vehicles, tankLogs,
+        vehicleCount: vehicleLogs.length,
+        vehicleLiters: vehicleLogs.reduce((a,f)=>a+Number(f.liters||0),0),
+        tankLiters: tankLogs.reduce((a,f)=>a+Number(f.liters||0),0),
+      }
+    }).sort((a,b) => a.name.localeCompare(b.name))
+  }
+  const fmtL = n => n==null ? '—' : Number(n).toLocaleString('fr-CH', { maximumFractionDigits: 1 })
 
   function reportSectorsFor(userId) {
     const map = {}
@@ -528,6 +581,54 @@ export default function AdminExport() {
           </div>
         )}
 
+        {company?.fuel_enabled && (
+          <div className="card" style={{borderLeft:'3px solid var(--orange)'}}>
+            <div className="card-title">Carnet de carburant — {MONTHS[selMonth]}</div>
+            <div style={{fontSize:'12px',color:'var(--text2)',lineHeight:'1.55',marginBottom:'12px'}}>
+              Tous les pleins du mois, une section par carburant : qui, quand, quel véhicule, litres,
+              compteur et index pompe. Document interne, séparé de la feuille d'heures.
+            </div>
+            {fuelLogs.length === 0 ? (
+              <div style={{fontSize:'13px',color:'var(--text3)',padding:'6px 0 12px'}}>Aucun plein enregistré ce mois-ci.</div>
+            ) : fuelGroups().map(g => (
+              <div key={g.name} style={{marginBottom:'14px'}}>
+                <div style={{fontSize:'12px',fontWeight:'800',letterSpacing:'.04em',color:'var(--orange)',textTransform:'uppercase',padding:'4px 0'}}>
+                  <i className="ti ti-droplet"/> {g.name}
+                </div>
+                {g.vehicles.map(v => (
+                  <div key={v.vehicle} style={{display:'flex',alignItems:'baseline',gap:'10px',padding:'7px 0',borderBottom:'1px solid var(--border)'}}>
+                    <div style={{flex:1}}>
+                      <div style={{fontSize:'14px',fontWeight:'700'}}>{v.vehicle}</div>
+                      <div style={{fontSize:'11px',color:'var(--text3)'}}>
+                        {v.count} plein{v.count>1?'s':''}
+                        {v.usage!=null && ` · ${fmtL(v.usage)} ${v.unit}`}
+                        {v.conso!=null && ` · ≈ ${fmtL(v.conso)} ${v.unit==='km'?'L/100 km':'L/h'}`}
+                      </div>
+                    </div>
+                    <span style={{fontSize:'14px',fontWeight:'800',fontFamily:'var(--mono)'}}>{fmtL(v.liters)} L</span>
+                  </div>
+                ))}
+                <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',paddingTop:'8px'}}>
+                  <span style={{fontSize:'13px',color:'var(--text2)'}}>Mis dans les véhicules</span>
+                  <span style={{fontSize:'16px',fontWeight:'800',fontFamily:'var(--mono)'}}>{fmtL(g.vehicleLiters)} L</span>
+                </div>
+                {g.tankLogs.length > 0 && (
+                  <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',paddingTop:'4px'}}>
+                    <span style={{fontSize:'13px',color:'var(--text2)'}}>Livré dans la citerne ({g.tankLogs.length}×)</span>
+                    <span style={{fontSize:'15px',fontWeight:'800',fontFamily:'var(--mono)',color:'var(--orange)'}}>{fmtL(g.tankLiters)} L</span>
+                  </div>
+                )}
+              </div>
+            ))}
+            <button className="btn btn-o" onClick={generateFuelPDF} disabled={generating||fuelLogs.length===0}>
+              <i className="ti ti-gas-station"/>Carnet de carburant — {MONTHS[selMonth]}
+            </button>
+            <button className="btn btn-s" style={{marginTop:'8px'}} onClick={exportFuelCSV} disabled={fuelLogs.length===0}>
+              <i className="ti ti-file-spreadsheet"/>Version tableur (CSV)
+            </button>
+          </div>
+        )}
+
       </div>
 
       <div className="nav">
@@ -616,6 +717,121 @@ export default function AdminExport() {
       showToast('Erreur : '+err.message)
     }
     setGenerating(false)
+  }
+
+  async function generateFuelPDF() {
+    if (!window.jspdf) {
+      await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js')
+      await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js')
+    }
+    setGenerating(true)
+    try {
+      const { jsPDF } = window.jspdf
+      const doc = new jsPDF({ orientation:'landscape', unit:'mm', format:'a4' })
+      const W=297, H=210, lm=12, uw=W-lm*2
+      const co = company?.name||'Mon entreprise'
+      const DARK=[26,26,46], MID=[46,46,94], ORANGE=[239,159,39], ORANGE_BG=[250,238,218]
+      const label = MONTHS[selMonth]+' '+year
+      const genDate = format(new Date(),'dd/MM/yyyy HH:mm')
+      const unit = u => u==='h' ? 'h' : 'km'
+
+      // Une section par carburant, chacune sur sa propre page
+      fuelGroups().forEach((g, gi) => {
+        if (gi > 0) doc.addPage()
+
+        doc.setFillColor(...DARK); doc.rect(lm,8,uw,10,'F')
+        doc.setTextColor(255,255,255); doc.setFont('helvetica','bold'); doc.setFontSize(12)
+        doc.text(`CARNET DE CARBURANT · ${g.name.toUpperCase()} · ${co.toUpperCase()} · ${label.toUpperCase()}`, W/2, 14.5, {align:'center'})
+        doc.setFillColor(244,244,250); doc.rect(lm,18,uw,7,'F')
+        doc.setTextColor(136,136,136); doc.setFont('helvetica','normal'); doc.setFontSize(8)
+        doc.text(`Généré le ${genDate}  ·  Document interne`, W/2, 22.5, {align:'center'})
+
+        // Détail des pleins et remplissages de ce carburant
+        const rows = g.logs.map(f => [
+          format(parseISO(f.filled_at),'dd/MM/yyyy'),
+          format(parseISO(f.filled_at),'HH:mm'),
+          f.profiles?.full_name || '—',
+          f.kind==='tank' ? 'CITERNE — remplissage' : (f.source==='station' ? `${f.vehicle_name} (station-service)` : f.vehicle_name),
+          f.meter_value!=null ? `${fmtL(f.meter_value)} ${unit(f.meter_unit)}` : '—',
+          fmtL(f.liters),
+          f.pump_total!=null ? fmtL(f.pump_total) : '—',
+          f.remark || '',
+        ])
+        doc.autoTable({
+          startY: 30,
+          head: [['DATE','HEURE','EMPLOYÉ','VÉHICULE / MACHINE','COMPTEUR','LITRES','INDEX POMPE (L)','REMARQUE']],
+          body: rows,
+          headStyles:{ fillColor:MID, textColor:[255,255,255], fontStyle:'bold', fontSize:8 },
+          bodyStyles:{ fontSize:8.5, cellPadding:2.5 },
+          alternateRowStyles:{ fillColor:[248,248,252] },
+          columnStyles:{ 4:{halign:'right'}, 5:{halign:'right', fontStyle:'bold'}, 6:{halign:'right'}, 7:{cellWidth:60} },
+          margin:{ left:lm, right:lm },
+          didParseCell: d => {
+            // Les remplissages de citerne ressortent en orange clair
+            if (d.section==='body' && g.logs[d.row.index]?.kind==='tank') d.cell.styles.fillColor=ORANGE_BG
+          },
+        })
+
+        // Synthèse par véhicule
+        doc.autoTable({
+          startY: doc.lastAutoTable.finalY + 8,
+          head: [[`SYNTHÈSE ${g.name.toUpperCase()}`,'PLEINS','LITRES','PARCOURU','CONSOMMATION INDICATIVE']],
+          body: [
+            ...g.vehicles.map(v => [v.vehicle, String(v.count), fmtL(v.liters),
+              v.usage!=null ? `${fmtL(v.usage)} ${unit(v.unit)}` : '—',
+              v.conso!=null ? `${fmtL(v.conso)} ${v.unit==='km'?'L/100 km':'L/h'}` : '—']),
+            ['TOTAL VÉHICULES', String(g.vehicleCount), fmtL(g.vehicleLiters), '', ''],
+            ...(g.tankLogs.length ? [['LIVRÉ DANS LA CITERNE', String(g.tankLogs.length), fmtL(g.tankLiters), '', '']] : []),
+          ],
+          headStyles:{ fillColor:ORANGE, textColor:[255,255,255], fontStyle:'bold', fontSize:8 },
+          bodyStyles:{ fontSize:9, cellPadding:3 },
+          margin:{ left:lm, right:lm },
+          didParseCell: d => {
+            if (d.column.index>0) d.cell.styles.halign='right'
+            if (d.section==='body' && d.row.index>=g.vehicles.length) { d.cell.styles.fontStyle='bold'; d.cell.styles.fillColor=ORANGE_BG }
+          },
+        })
+
+        doc.setTextColor(120,120,130); doc.setFont('helvetica','normal'); doc.setFontSize(7.5)
+        doc.text("Consommation indicative : litres des pleins suivant le premier du mois, divisés par l'écart de compteur entre le premier et le dernier relevé.", lm, doc.lastAutoTable.finalY+6)
+      })
+
+      // Pied de page sur chaque page
+      const pages = doc.getNumberOfPages()
+      for (let i = 1; i <= pages; i++) {
+        doc.setPage(i)
+        doc.setTextColor(180,180,180); doc.setFont('helvetica','italic'); doc.setFontSize(6.5)
+        doc.text(`Pointly · ${co} · ${label} · page ${i}/${pages}`, W/2, H-4, {align:'center'})
+      }
+
+      doc.save(`Carburant_${co.replace(/ /g,'_')}_${label.replace(/ /g,'_')}.pdf`)
+      showToast('Carnet de carburant téléchargé')
+    } catch(err) {
+      showToast('Erreur : '+err.message)
+    }
+    setGenerating(false)
+  }
+
+  function exportFuelCSV() {
+    const co = company?.name||'Pointly'
+    const label = MONTHS[selMonth]+' '+year
+    const num = n => n==null ? '' : String(n).replace('.', ',')
+    const clean = t => (t||'').replace(/[;\n\r]/g,' ')
+    const lines = ['﻿Entreprise;Mois;Date;Heure;Employé;Carburant;Type;Provenance;Véhicule;Compteur;Unité;Litres;Index pompe (L);Remarque']
+    fuelLogs.forEach(f => {
+      lines.push([co,label,format(parseISO(f.filled_at),'dd/MM/yyyy'),format(parseISO(f.filled_at),'HH:mm'),
+        clean(f.profiles?.full_name),clean(f.fuel_type_name),
+        f.kind==='tank'?'Remplissage citerne':'Plein véhicule',
+        f.kind==='tank'?'':(f.source==='station'?'Station-service':'Citerne'),
+        clean(f.vehicle_name),num(f.meter_value),f.kind==='tank'?'':(f.meter_unit==='h'?'heures':'km'),
+        num(f.liters),num(f.pump_total),clean(f.remark)].join(';'))
+    })
+    const blob=new Blob([lines.join('\n')],{type:'text/csv;charset=utf-8;'})
+    const url=URL.createObjectURL(blob)
+    const a=document.createElement('a'); a.href=url
+    a.download=`Carburant_${co.replace(/ /g,'_')}_${label.replace(/ /g,'_')}.csv`
+    a.click(); URL.revokeObjectURL(url)
+    showToast('CSV téléchargé')
   }
 
   function exportCSV() {
