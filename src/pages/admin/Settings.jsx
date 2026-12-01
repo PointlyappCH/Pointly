@@ -9,7 +9,7 @@ export default function AdminSettings() {
   const [toast, setToast]   = useState('')
   const [loading, setLoading] = useState(false)
   const [form, setForm] = useState({
-    name: '', sector: 'Restauration', pause_mode: 'managed', brand_color: '#1A1A2E', sectors_enabled: false, sector_input_mode: 'free', require_daily_code: true, fuel_enabled: false, fuel_source_mode: 'tank'
+    name: '', sector: 'Restauration', pause_mode: 'managed', brand_color: '#3E7A83', theme: 'classic', sectors_enabled: false, sector_input_mode: 'free', require_daily_code: true, fuel_enabled: false, fuel_source_mode: 'tank'
   })
   const [postes, setPostes] = useState([])
   const [zones, setZones] = useState([])
@@ -32,7 +32,8 @@ export default function AdminSettings() {
         name:        company.name       || '',
         sector:      company.sector     || 'Restauration',
         pause_mode:  company.pause_mode || 'managed',
-        brand_color: company.brand_color|| '#1A1A2E',
+        brand_color: (company.brand_color && company.brand_color.toUpperCase()!=='#1A1A2E') ? company.brand_color : '#3E7A83',
+        theme:       company.theme || 'classic',
         sectors_enabled: company.sectors_enabled || false,
         sector_input_mode: company.sector_input_mode || 'free',
         require_daily_code: company.require_daily_code !== false,
@@ -155,12 +156,11 @@ export default function AdminSettings() {
     if (!company) return
     setLoading(true)
     const { error } = await supabase.from('companies')
-      .update({ name: form.name, sector: form.sector, pause_mode: form.pause_mode, brand_color: form.brand_color, sectors_enabled: form.sectors_enabled, sector_input_mode: form.sector_input_mode, require_daily_code: form.require_daily_code, fuel_enabled: form.fuel_enabled, fuel_source_mode: form.fuel_source_mode })
+      .update({ name: form.name, sector: form.sector, pause_mode: form.pause_mode, brand_color: form.brand_color, theme: form.theme, sectors_enabled: form.sectors_enabled, sector_input_mode: form.sector_input_mode, require_daily_code: form.require_daily_code, fuel_enabled: form.fuel_enabled, fuel_source_mode: form.fuel_source_mode })
       .eq('id', company.id)
     setLoading(false)
     if (error) { showToast('Erreur : '+error.message); return }
-    // Appliquer la couleur
-    document.documentElement.style.setProperty('--accent', form.brand_color)
+    // La couleur et le thème s'appliquent via refreshProfile (useAuth)
     // Recharge l'entreprise pour que les options (secteurs, carburant…) s'appliquent tout de suite
     if (refreshProfile) await refreshProfile()
     showToast('Réglages sauvegardés ✅')
@@ -180,7 +180,7 @@ export default function AdminSettings() {
   }
 
   const sectors = ['Restauration','Commerce','Loisirs','Hôtellerie','Santé','Autre PME']
-  const colors  = ['#1A1A2E','#185FA5','#0F6E56','#993556','#534AB7','#854F0B','#1D9E75','#E24B4A']
+  const colors  = ['#3E7A83','#5E7A5E','#4A5A78','#C47B57','#993556','#534AB7','#185FA5','#1A1A2E']
 
   return (
     <div className="screen">
@@ -209,7 +209,40 @@ export default function AdminSettings() {
           </div>
         </div>
 
-        {/* Couleur de marque */}
+        {/* Thème visuel */}
+        <div className="card">
+          <div className="card-title">Thème de l'application</div>
+          <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px'}}>
+            {[
+              {k:'classic',  title:'Classique', sub:'Lagon doux, ou la couleur de votre marque', bg:'#F3F7F8', a:'#3E7A83', b:'#D9826F', t:'#22343A'},
+              {k:'sage',     title:'Sauge',     sub:'Vert sauge et terracotta, naturel', bg:'#F5F6F1', a:'#5E7A5E', b:'#C47B57', t:'#2A3128'},
+              {k:'slate',    title:'Ardoise',   sub:'Bleu ardoise et ocre, sobre et pro', bg:'#F4F5F7', a:'#4A5A78', b:'#C9A061', t:'#252B38'},
+              {k:'pistes',   title:'Plan des pistes', sub:'Vos secteurs dessinés en pistes sur un plan', bg:'#F3F6F8', a:'#2F6F9F', b:'#C25B4E', t:'#22343A'},
+              {k:'mountain', title:'Montagne',  sub:'Cockpit de dameuse, sombre et orange', bg:'#0D1014', a:'#E8963F', b:'#C2503F', t:'#DDE3EA'},
+            ].map(o=>(
+              <div key={o.k} onClick={()=>setForm(f=>({...f,theme:o.k}))}
+                style={{border:`2px solid ${form.theme===o.k?'var(--accent)':'var(--border)'}`,borderRadius:'var(--rs)',padding:'8px',cursor:'pointer',transition:'border-color .15s'}}>
+                <div style={{background:o.bg,borderRadius:'8px',padding:'10px',marginBottom:'8px',display:'flex',flexDirection:'column',gap:'5px'}}>
+                  <div style={{height:'22px',borderRadius:'5px',background:o.k==='mountain'?'#1A1F26':o.a,border:o.k==='mountain'?`1px solid ${o.a}`:'none',display:'flex',alignItems:'center',justifyContent:'center',fontFamily:'var(--mono)',fontSize:'11px',color:o.k==='mountain'?o.a:'#fff'}}>03:41</div>
+                  <div style={{display:'flex',gap:'4px'}}>
+                    <div style={{flex:1,height:'10px',borderRadius:'3px',background:o.b}}/>
+                    <div style={{width:'10px',height:'10px',borderRadius:'3px',background:o.a,opacity:.6}}/>
+                  </div>
+                </div>
+                <div style={{fontSize:'14px',fontWeight:'700'}}>{o.title}</div>
+                <div style={{fontSize:'11px',color:'var(--text2)',marginTop:'2px',lineHeight:'1.4'}}>{o.sub}</div>
+              </div>
+            ))}
+          </div>
+          <div style={{fontSize:'11px',color:'var(--text3)',marginTop:'10px',lineHeight:'1.5'}}>
+            S'applique à toute l'équipe après « Sauver ». Seul Classique utilise votre couleur de marque.
+            Le thème Montagne est pensé pour le travail de nuit :
+            écran sombre, vocabulaire de cabine et jauges des citernes sur l'accueil.
+          </div>
+        </div>
+
+        {/* Couleur de marque — utilisée par le thème Classique */}
+        {form.theme === 'classic' && (
         <div className="card">
           <div className="card-title">Couleur de marque</div>
           <div style={{display:'flex',gap:'10px',flexWrap:'wrap',marginBottom:'10px'}}>
@@ -222,12 +255,13 @@ export default function AdminSettings() {
             ))}
           </div>
           <div className="iw"><div className="il">Ou entrez une couleur hex</div>
-            <input className="if" value={form.brand_color} onChange={set('brand_color')} placeholder="#1A1A2E"/>
+            <input className="if" value={form.brand_color} onChange={set('brand_color')} placeholder="#3E7A83"/>
           </div>
           <div style={{marginTop:'10px',padding:'12px',borderRadius:'var(--rs)',background:form.brand_color,color:'#fff',fontSize:'13px',fontWeight:'700',textAlign:'center'}}>
             Aperçu — {form.name||'Mon Entreprise'}
           </div>
         </div>
+        )}
 
         {/* Pause repas */}
         <div className="card">
@@ -333,7 +367,7 @@ export default function AdminSettings() {
                       {z.name}
                     </div>
                     {z.is_pending && (
-                      <span className="badge" style={{background:'var(--orange-bg)',color:'#7A4500',fontSize:'10px',marginTop:'3px',display:'inline-block'}}>
+                      <span className="badge" style={{background:'var(--orange-bg)',color:'var(--orange-ink)',fontSize:'10px',marginTop:'3px',display:'inline-block'}}>
                         Créé sur le terrain — à valider
                       </span>
                     )}

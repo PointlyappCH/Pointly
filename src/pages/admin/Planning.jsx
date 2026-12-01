@@ -150,7 +150,7 @@ export default function AdminPlanning() {
                   background:isSel?'var(--blue-bg)':today?'rgba(24,95,165,.08)':note?.color==='red'?'var(--red-bg)':note?'var(--blue-bg)':'transparent',
                   border:`1.5px solid ${isSel?'var(--accent)':today?'var(--blue)':'var(--border)'}`,
                   transition:'all .1s'}}>
-                <div style={{fontSize:'12px',fontWeight:today?'800':'600',width:'24px',height:'24px',display:'flex',alignItems:'center',justifyContent:'center',borderRadius:'50%',background:today?'var(--accent)':undefined,color:today?'#fff':'var(--text)',margin:'0 auto'}}>
+                <div style={{fontSize:'12px',fontWeight:today?'800':'600',width:'24px',height:'24px',display:'flex',alignItems:'center',justifyContent:'center',borderRadius:'50%',background:today?'var(--accent)':undefined,color:today?'var(--on-accent)':'var(--text)',margin:'0 auto'}}>
                   {format(day,'d')}
                 </div>
                 <div style={{display:'flex',gap:'1px',justifyContent:'center',flexWrap:'wrap',marginTop:'2px'}}>
@@ -186,7 +186,7 @@ export default function AdminPlanning() {
             <div key={day.toISOString()} style={{display:'flex',borderBottom:'1px solid var(--border)',background:today?'var(--blue-bg)':undefined}}>
               <div style={{width:'48px',flexShrink:0,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',padding:'8px 4px',borderRight:'1px solid var(--border)'}}>
                 <div style={{fontSize:'11px',color:'var(--text3)',fontWeight:'600'}}>{format(day,'EEE',{locale:fr}).toUpperCase()}</div>
-                <div style={{width:'28px',height:'28px',borderRadius:'50%',background:today?'var(--accent)':undefined,color:today?'#fff':'var(--text)',display:'flex',alignItems:'center',justifyContent:'center',fontSize:'14px',fontWeight:'800',marginTop:'2px'}}>
+                <div style={{width:'28px',height:'28px',borderRadius:'50%',background:today?'var(--accent)':undefined,color:today?'var(--on-accent)':'var(--text)',display:'flex',alignItems:'center',justifyContent:'center',fontSize:'14px',fontWeight:'800',marginTop:'2px'}}>
                   {format(day,'d')}
                 </div>
               </div>
@@ -289,7 +289,7 @@ export default function AdminPlanning() {
             <div className="card-title" style={{marginTop:'14px'}}>Disponibilités</div>
             {dispos_day.map(d=>{
               const emp = emps.find(e=>e.id===d.user_id)
-              const colors = {g:['var(--green-bg)','#0A5E45','Disponible'],o:['var(--orange-bg)','#7A4500','Peut faire'],r:['var(--red-bg)','#8B1F1F','Indispo']}
+              const colors = {g:['var(--green-bg)','var(--green-ink)','Disponible'],o:['var(--orange-bg)','var(--orange-ink)','Peut faire'],r:['var(--red-bg)','var(--red-ink)','Indispo']}
               const [bg,fg,lbl] = colors[d.status]||['var(--bg)','var(--text2)','—']
               return (
                 <div key={d.id} style={{display:'flex',alignItems:'center',gap:'10px',padding:'6px 0',borderBottom:'1px solid var(--border)'}}>

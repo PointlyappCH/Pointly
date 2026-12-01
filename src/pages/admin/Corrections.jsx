@@ -260,7 +260,7 @@ export default function AdminCorrections() {
         {errors.length > 0 && (
           <div style={{background:'var(--red-bg)',border:'1px solid var(--red)',borderRadius:'var(--rs)',padding:'10px 14px',display:'flex',alignItems:'center',gap:'8px'}}>
             <i className="ti ti-alert-circle" style={{color:'var(--red)',fontSize:'18px',flexShrink:0}}/>
-            <span style={{fontSize:'13px',color:'#8B1F1F',fontWeight:'600'}}>{errors.length} correction{errors.length>1?'s':''} nécessaire{errors.length>1?'s':''}</span>
+            <span style={{fontSize:'13px',color:'var(--red-ink)',fontWeight:'600'}}>{errors.length} correction{errors.length>1?'s':''} nécessaire{errors.length>1?'s':''}</span>
           </div>
         )}
 
@@ -351,14 +351,14 @@ export default function AdminCorrections() {
             {modified.map(log => {
               const p = log.profiles
               return (
-                <div key={log.id} style={{display:'flex',alignItems:'center',gap:'10px',borderBottom:'1px solid var(--border)',background:'#FFFBF0',borderRadius:'var(--rs)',padding:'8px 10px',marginBottom:'4px'}}>
+                <div key={log.id} style={{display:'flex',alignItems:'center',gap:'10px',borderBottom:'1px solid var(--border)',background:'var(--orange-bg)',borderRadius:'var(--rs)',padding:'8px 10px',marginBottom:'4px'}}>
                   <div className="av" style={{width:'34px',height:'34px',fontSize:'11px',background:p?.color_bg||'#FAEEDA',color:p?.color_fg||'#7A4500'}}>{mkIni(p?.full_name)}</div>
                   <div style={{flex:1}}>
                     <div style={{fontSize:'14px',fontWeight:'700'}}>{p?.full_name}</div>
                     <div style={{fontSize:'12px',color:'var(--text2)'}}>
                       {fmtTime(log.punched_in)} → {fmtTime(log.punched_out)} · {fmtNet(log.net_hours)}
                     </div>
-                    {log.remark && <div style={{fontSize:'11px',color:'#7A4500',fontStyle:'italic',marginTop:'2px'}}>{log.remark}</div>}
+                    {log.remark && <div style={{fontSize:'11px',color:'var(--orange-ink)',fontStyle:'italic',marginTop:'2px'}}>{log.remark}</div>}
                   </div>
                   <span className="badge bo" style={{fontSize:'10px'}}>Modifié</span>
                 </div>
@@ -481,7 +481,7 @@ export default function AdminCorrections() {
               const ih=Math.floor(net); const im=Math.round((net-ih)*60)
               return (
                 <div style={{background:'var(--green-bg)',borderRadius:'var(--rs)',padding:'10px 14px',display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'10px'}}>
-                  <span style={{fontSize:'13px',color:'#0A5E45',fontWeight:'600'}}>Heures nettes calculées</span>
+                  <span style={{fontSize:'13px',color:'var(--green-ink)',fontWeight:'600'}}>Heures nettes calculées</span>
                   <span style={{fontSize:'18px',fontWeight:'800',color:'var(--green)'}}>{ih}h{String(im).padStart(2,'0')}</span>
                 </div>
               )

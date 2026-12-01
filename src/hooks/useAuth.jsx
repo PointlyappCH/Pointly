@@ -100,6 +100,22 @@ export function AuthProvider({ children }) {
     return ((p[0]||'').substring(0,2)+(p[1]||'').substring(0,1)).toUpperCase()
   }
 
+  // Thème visuel de l'entreprise : Classique (Lagon doux) ou Montagne (cockpit).
+  // En Classique, la couleur de marque de l'entreprise remplace la couleur principale.
+  // Sauge, Ardoise, Plan des pistes et Montagne ont leur propre palette complète.
+  useEffect(() => {
+    const root = document.documentElement
+    const theme = ['sage','slate','pistes','mountain'].includes(company?.theme) ? company.theme : 'classic'
+    root.dataset.theme = theme
+    const brand = company?.brand_color
+    // '#1A1A2E' était l'ancienne couleur par défaut : on la traite comme « pas de couleur choisie »
+    if (theme === 'classic' && brand && brand.toUpperCase() !== '#1A1A2E') root.style.setProperty('--accent', brand)
+    else root.style.removeProperty('--accent')
+    const meta = document.querySelector('meta[name="theme-color"]')
+    const bars = { classic:'#F3F7F8', sage:'#F5F6F1', slate:'#F4F5F7', pistes:'#F3F6F8', mountain:'#0D1014' }
+    if (meta) meta.setAttribute('content', bars[theme])
+  }, [company])
+
   const isAdmin     = profile?.role === 'admin'
   const isModerator = profile?.role === 'moderator'
   const isEmployee  = profile?.role === 'employee'

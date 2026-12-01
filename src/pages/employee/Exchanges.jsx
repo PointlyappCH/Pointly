@@ -94,7 +94,7 @@ export default function EmpExchanges() {
         {pendingCount > 0 && (
           <div style={{background:'var(--orange-bg)',border:'1.5px solid var(--orange)',borderRadius:'var(--rs)',padding:'12px 14px',display:'flex',gap:'10px',alignItems:'center'}}>
             <i className="ti ti-bell-ringing" style={{fontSize:'20px',color:'var(--orange)',flexShrink:0}}/>
-            <div style={{flex:1,fontSize:'13px',color:'#7A4500',fontWeight:'700'}}>
+            <div style={{flex:1,fontSize:'13px',color:'var(--orange-ink)',fontWeight:'700'}}>
               {pendingCount} demande{pendingCount>1?'s':''} d'échange en attente de votre réponse
             </div>
           </div>

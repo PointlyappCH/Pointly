@@ -6,6 +6,7 @@ import { format, parseISO } from 'date-fns'
 import { fr } from 'date-fns/locale'
 import FuelButton from '../../components/FuelButton'
 import TankLevel from '../../components/TankLevel'
+import FleetView from '../../components/FleetView'
 
 const MAX_MS = 24 * 60 * 60 * 1000
 
@@ -308,7 +309,7 @@ export default function AdminHome() {
 
         {/* MON POINTAGE ADMIN */}
         <div className="card" style={{padding:'16px',textAlign:'center'}}>
-          <div style={{fontSize:'12px',color:'var(--text2)',marginBottom:'4px',fontWeight:'600'}}>MON POINTAGE</div>
+          <div style={{fontSize:'12px',color:'var(--text2)',marginBottom:'4px',fontWeight:'600'}}>{company?.theme === 'mountain' ? 'MA CABINE' : 'MON POINTAGE'}</div>
           <div style={{fontSize:'26px',fontWeight:'800',fontVariantNumeric:'tabular-nums',margin:'6px 0',color:isError?'var(--red)':'var(--text)'}}>
             {fmtMs(workedMs)}
           </div>
@@ -324,7 +325,7 @@ export default function AdminHome() {
               </button>
               {isWorking && company?.sectors_enabled && (
                 <button className="btn btn-sm btn-s" onClick={()=>{ setSectorInput(''); setShowSectorModal(true) }}>
-                  <i className="ti ti-map-pin"/>Changer de secteur
+                  <i className="ti ti-map-pin"/>{company?.theme === 'mountain' ? 'Changer de piste' : 'Changer de secteur'}
                 </button>
               )}
               <button className="btn btn-sm btn-r" onClick={()=>setShowDepoint(true)}>
@@ -334,7 +335,7 @@ export default function AdminHome() {
           )}
           {company?.sectors_enabled && isWorking && currentOpenSegment() && (
             <div style={{marginTop:'10px',fontSize:'12px',color:'var(--text2)'}}>
-              📍 Secteur actuel : <strong style={{color:'var(--text)'}}>{currentOpenSegment().sector}</strong> · depuis {format(parseISO(currentOpenSegment().started_at),'HH:mm')}
+              📍 {company?.theme === 'mountain' ? 'Piste actuelle' : 'Secteur actuel'} : <strong style={{color:'var(--text)'}}>{currentOpenSegment().sector}</strong> · depuis {format(parseISO(currentOpenSegment().started_at),'HH:mm')}
             </div>
           )}
         </div>
@@ -343,10 +344,13 @@ export default function AdminHome() {
         <FuelButton profile={profile} company={company} onToast={showToast}/>
         <TankLevel company={company} isAdmin/>
 
+        {/* Thème Montagne : la flotte en direct (y compris les nuits commencées la veille) */}
+        {company?.theme === 'mountain' && <FleetView company={company}/>}
+
         {/* Historique des secteurs du jour */}
         {company?.sectors_enabled && segments.length > 0 && (
           <div className="card">
-            <div className="card-title">Mes secteurs aujourd'hui</div>
+            <div className="card-title">{company?.theme === 'mountain' ? 'Mes pistes cette nuit' : "Mes secteurs aujourd'hui"}</div>
             {segments.map(seg => {
               const end = seg.ended_at ? new Date(seg.ended_at).getTime() : now
               const dur = Math.max(0, end - new Date(seg.started_at).getTime())
@@ -382,14 +386,14 @@ export default function AdminHome() {
               <i className="ti ti-alert-triangle" style={{fontSize:'20px',color:'var(--red)',flexShrink:0}}/>
               <div style={{flex:1}}>
                 <div style={{fontSize:'13px',fontWeight:'700',color:'var(--red)'}}>{errors} oubli{errors>1?'s':''} de dépointage</div>
-                <div style={{fontSize:'11px',color:'#8B1F1F'}}>Corriger →</div>
+                <div style={{fontSize:'11px',color:'var(--red-ink)'}}>Corriger →</div>
               </div>
             </div>
           </Link>
         )}
 
-        {/* Live équipe */}
-        <div className="card">
+        {/* Live équipe — en thème Montagne, remplacé par la vue flotte */}
+        {company?.theme !== 'mountain' && <div className="card">
           <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'10px'}}>
             <div style={{display:'flex',alignItems:'center',gap:'6px'}}>
               <span className="live-dot"/>
@@ -417,7 +421,7 @@ export default function AdminHome() {
               </div>
             )
           })}
-        </div>
+        </div>}
 
         {/* Actions rapides */}
         <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px'}}>
@@ -450,7 +454,7 @@ export default function AdminHome() {
         {/* Notif planning */}
         <div style={{background:'var(--green-bg)',border:'1px solid #9FE1CB',borderRadius:'var(--rs)',padding:'12px 14px',display:'flex',alignItems:'center',gap:'10px'}}>
           <i className="ti ti-bell-ringing" style={{fontSize:'20px',color:'var(--green)',flexShrink:0}}/>
-          <div style={{flex:1,fontSize:'13px',color:'#0A5E45',fontWeight:'600'}}>Planning prêt ? Notifiez l'équipe</div>
+          <div style={{flex:1,fontSize:'13px',color:'var(--green-ink)',fontWeight:'600'}}>Planning prêt ? Notifiez l'équipe</div>
           <button className="btn btn-sm btn-g" onClick={()=>showToast('🔜 Notifications push — bientôt disponible')}>Notifier</button>
         </div>
       </div>
@@ -491,7 +495,7 @@ export default function AdminHome() {
                   <div style={{display:'flex',flexWrap:'wrap',gap:'7px',marginBottom:'8px'}}>
                     {zones.map(z=>(
                       <button key={z.id} onClick={()=>setStartSector(startSector===z.name?'':z.name)}
-                        style={{border:`1.5px solid ${startSector===z.name?'var(--accent)':'var(--border)'}`,background:startSector===z.name?'var(--accent)':'var(--surface)',color:startSector===z.name?'#fff':'var(--text)',borderRadius:'10px',padding:'10px 13px',fontSize:'14px',fontWeight:'700',cursor:'pointer',fontFamily:'inherit'}}>
+                        style={{border:`1.5px solid ${startSector===z.name?'var(--accent)':'var(--border)'}`,background:startSector===z.name?'var(--accent)':'var(--surface)',color:startSector===z.name?'var(--on-accent)':'var(--text)',borderRadius:'10px',padding:'10px 13px',fontSize:'14px',fontWeight:'700',cursor:'pointer',fontFamily:'inherit'}}>
                         {z.name}
                       </button>
                     ))}

@@ -435,7 +435,7 @@ export default function DayView() {
                 if (dur<=0) return null
                 return (
                   <div style={{background:'var(--green-bg)',borderRadius:'var(--rs)',padding:'10px 14px',display:'flex',justifyContent:'space-between',alignItems:'center'}}>
-                    <span style={{fontSize:'13px',color:'#0A5E45',fontWeight:'600'}}>Durée</span>
+                    <span style={{fontSize:'13px',color:'var(--green-ink)',fontWeight:'600'}}>Durée</span>
                     <span style={{fontSize:'18px',fontWeight:'800',color:'var(--green)'}}>{durToH(dur)}</span>
                   </div>
                 )

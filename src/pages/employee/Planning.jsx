@@ -142,7 +142,7 @@ export default function EmpPlanning() {
                 style={{minHeight:'44px',borderRadius:'8px',cursor:'pointer',padding:'3px',
                   background: hasMine ? 'var(--blue-bg)' : dispo ? (dispoBg[dispo.status]||'transparent') : 'transparent',
                   border:`1px solid ${today?'var(--accent)':'var(--border)'}`,transition:'background .1s'}}>
-                <div style={{fontSize:'12px',fontWeight:today?'800':'600',width:'22px',height:'22px',display:'flex',alignItems:'center',justifyContent:'center',borderRadius:'50%',background:today?'var(--accent)':undefined,color:today?'#fff':'var(--text)'}}>
+                <div style={{fontSize:'12px',fontWeight:today?'800':'600',width:'22px',height:'22px',display:'flex',alignItems:'center',justifyContent:'center',borderRadius:'50%',background:today?'var(--accent)':undefined,color:today?'var(--on-accent)':'var(--text)'}}>
                   {format(day,'d')}
                 </div>
                 {hasMine && <div style={{width:'5px',height:'5px',borderRadius:'50%',background:'var(--accent)',margin:'1px auto 0'}}/>}
@@ -182,7 +182,7 @@ export default function EmpPlanning() {
             <div key={day.toISOString()} style={{display:'flex',borderBottom:'1px solid var(--border)',background:today?'var(--blue-bg)':undefined,cursor:'pointer'}} onClick={()=>openDayDetail(day)}>
               <div style={{width:'48px',flexShrink:0,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',padding:'10px 4px',borderRight:'1px solid var(--border)'}}>
                 <div style={{fontSize:'11px',color:'var(--text3)',fontWeight:'600'}}>{format(day,'EEE',{locale:fr}).toUpperCase()}</div>
-                <div style={{width:'28px',height:'28px',borderRadius:'50%',background:today?'var(--accent)':undefined,color:today?'#fff':'var(--text)',display:'flex',alignItems:'center',justifyContent:'center',fontSize:'14px',fontWeight:'800',marginTop:'2px'}}>
+                <div style={{width:'28px',height:'28px',borderRadius:'50%',background:today?'var(--accent)':undefined,color:today?'var(--on-accent)':'var(--text)',display:'flex',alignItems:'center',justifyContent:'center',fontSize:'14px',fontWeight:'800',marginTop:'2px'}}>
                   {format(day,'d')}
                 </div>
               </div>
@@ -258,8 +258,8 @@ export default function EmpPlanning() {
                   <div key={s.id} style={{background:'var(--green-bg)',borderRadius:'var(--rs)',padding:'12px 14px',display:'flex',alignItems:'center',gap:'8px',marginBottom:'12px'}}>
                     <i className="ti ti-star" style={{color:'var(--green)',fontSize:'18px'}}/>
                     <div>
-                      <div style={{fontSize:'14px',fontWeight:'800',color:'#0A5E45'}}>{s.poste}</div>
-                      <div style={{fontSize:'13px',color:'#0A5E45'}}>
+                      <div style={{fontSize:'14px',fontWeight:'800',color:'var(--green-ink)'}}>{s.poste}</div>
+                      <div style={{fontSize:'13px',color:'var(--green-ink)'}}>
                         {s.start_time?.slice(0,5)||'—'} → {s.end_time?.slice(0,5)||'fin au dépointage'}
                       </div>
                     </div>

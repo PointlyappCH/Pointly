@@ -57,7 +57,7 @@ export default function AdminExchanges() {
       <div style={{
         border:`1px solid ${ex.admin_approved?'var(--green)':ex.status==='refused'?'var(--red)':ex.status==='accepted'?'var(--orange)':'var(--border)'}`,
         borderRadius:'var(--rs)',padding:'12px',marginBottom:'8px',
-        background:ex.admin_approved?'#F0FBF7':ex.status==='accepted'?'#FFFBF0':'transparent',
+        background:ex.admin_approved?'var(--green-bg)':ex.status==='accepted'?'var(--orange-bg)':'transparent',
         opacity:ex.status==='refused'?.6:1
       }}>
         <div style={{display:'flex',alignItems:'center',gap:'10px',marginBottom:'8px'}}>
@@ -99,7 +99,7 @@ export default function AdminExchanges() {
           <>
             <div style={{background:'var(--orange-bg)',border:'1px solid var(--orange)',borderRadius:'var(--rs)',padding:'10px 14px',display:'flex',alignItems:'center',gap:'8px'}}>
               <i className="ti ti-clock" style={{color:'var(--orange)',fontSize:'18px'}}/>
-              <span style={{fontSize:'13px',color:'#7A4500',fontWeight:'600'}}>{pending.length} échange{pending.length>1?'s':''} accepté{pending.length>1?'s':''} — en attente de votre validation</span>
+              <span style={{fontSize:'13px',color:'var(--orange-ink)',fontWeight:'600'}}>{pending.length} échange{pending.length>1?'s':''} accepté{pending.length>1?'s':''} — en attente de votre validation</span>
             </div>
             <div className="card">
               <div className="card-title" style={{display:'flex',alignItems:'center',gap:'6px'}}>

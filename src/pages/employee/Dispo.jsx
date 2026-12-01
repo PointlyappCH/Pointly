@@ -142,7 +142,7 @@ export default function EmpDispo() {
                     background:bg,
                     border:`1px solid ${today?'var(--accent)':'var(--border)'}`,
                     transition:'background .1s',userSelect:'none'}}>
-                  <div style={{fontSize:'12px',fontWeight:today?'800':'600',width:'22px',height:'22px',display:'flex',alignItems:'center',justifyContent:'center',borderRadius:'50%',background:today?'var(--accent)':undefined,color:today?'#fff':'var(--text)'}}>
+                  <div style={{fontSize:'12px',fontWeight:today?'800':'600',width:'22px',height:'22px',display:'flex',alignItems:'center',justifyContent:'center',borderRadius:'50%',background:today?'var(--accent)':undefined,color:today?'var(--on-accent)':'var(--text)'}}>
                     {format(day,'d')}
                   </div>
                   {dispo?.remark && (

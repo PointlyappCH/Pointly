@@ -285,7 +285,7 @@ export default function AdminTeam() {
               <div style={{display:'flex',gap:'6px',flexWrap:'wrap',marginBottom:'10px'}}>
                 <span className="badge bk">{e.poste||'—'}</span>
                 <span className="badge bb">{e.h_due||169}h/mois</span>
-                <span className="badge" style={{background:'var(--orange-bg)',color:'#7A4500'}}>{(e.vac_droit||20)-(e.vac_pris||0)} j vac.</span>
+                <span className="badge" style={{background:'var(--orange-bg)',color:'var(--orange-ink)'}}>{(e.vac_droit||20)-(e.vac_pris||0)} j vac.</span>
                 <span className="badge" style={{background:'#F0F0F8',color:'#555'}}>{cycleLbl(e.cycle)}</span>
               </div>
 
@@ -392,9 +392,9 @@ export default function AdminTeam() {
               <div style={{display:'flex',gap:'6px',flexWrap:'wrap',justifyContent:'center',marginTop:'10px'}}>
                 <span className="badge bk">{profileEmp.poste||'—'}</span>
                 <span className="badge bb">{profileEmp.h_due||169}h/mois</span>
-                <span className="badge" style={{background:'var(--orange-bg)',color:'#7A4500'}}>{(profileEmp.vac_droit||20)-(profileEmp.vac_pris||0)} j vac.</span>
+                <span className="badge" style={{background:'var(--orange-bg)',color:'var(--orange-ink)'}}>{(profileEmp.vac_droit||20)-(profileEmp.vac_pris||0)} j vac.</span>
                 <span className="badge" style={{background:'#F0F0F8',color:'#555'}}>{cycleLbl(profileEmp.cycle)}</span>
-                {profileEmp.role==='moderator' && <span className="badge" style={{background:'var(--orange-bg)',color:'#7A4500'}}>Modérateur</span>}
+                {profileEmp.role==='moderator' && <span className="badge" style={{background:'var(--orange-bg)',color:'var(--orange-ink)'}}>Modérateur</span>}
               </div>
             </div>
 
@@ -557,7 +557,7 @@ Connecte-toi et change ton mot de passe dans ton profil !`}
                 Tous ses shifts, pointages et données seront supprimés.
               </div>
             </div>
-            <div style={{background:'var(--red-bg)',border:'1px solid var(--red)',borderRadius:'var(--rs)',padding:'10px 14px',fontSize:'12px',color:'#8B1F1F',marginBottom:'16px'}}>
+            <div style={{background:'var(--red-bg)',border:'1px solid var(--red)',borderRadius:'var(--rs)',padding:'10px 14px',fontSize:'12px',color:'var(--red-ink)',marginBottom:'16px'}}>
               ⚠️ Note : Le compte de connexion reste dans Supabase Auth. Pour le supprimer complètement, allez dans Supabase → Authentication → Users.
             </div>
             <button className="btn btn-r" onClick={deleteEmployee} disabled={loading}>

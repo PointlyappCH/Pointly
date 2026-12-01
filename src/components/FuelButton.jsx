@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, forwardRef, useImperativeHandle } from 'react'
 import { supabase } from '../lib/supabase'
 import { format, parseISO, startOfDay } from 'date-fns'
 import { getTankLevels, loadFuelTypes, fmtLiters } from '../lib/fuel'
@@ -26,13 +26,15 @@ const UNIT_SHORT = { km: 'km', h: 'h' }
 function Chip({ on, onClick, children }) {
   return (
     <button onClick={onClick}
-      style={{border:`1.5px solid ${on?'var(--accent)':'var(--border)'}`,background:on?'var(--accent)':'var(--surface)',color:on?'#fff':'var(--text)',borderRadius:'10px',padding:'10px 13px',fontSize:'14px',fontWeight:'700',cursor:'pointer',fontFamily:'inherit'}}>
+      style={{border:`1.5px solid ${on?'var(--accent)':'var(--border)'}`,background:on?'var(--accent)':'var(--surface)',color:on?'var(--on-accent)':'var(--text)',borderRadius:'10px',padding:'10px 13px',fontSize:'14px',fontWeight:'700',cursor:'pointer',fontFamily:'inherit'}}>
       {children}
     </button>
   )
 }
 
-export default function FuelButton({ profile, company, onToast }) {
+// hideTrigger : n'affiche pas la carte « Faire le plein » (le cockpit a son propre bouton,
+// qui ouvre le formulaire via ref.current.open()).
+const FuelButton = forwardRef(function FuelButton({ profile, company, onToast, hideTrigger = false }, ref) {
   const [open, setOpen]         = useState(false)
   const [vehicles, setVehicles] = useState([])
   const [types, setTypes]       = useState([])
@@ -117,6 +119,8 @@ export default function FuelButton({ profile, company, onToast }) {
     setOpen(true)
   }
 
+  useImperativeHandle(ref, () => ({ open: openModal }))
+
   const nLiters = toNum(liters)
   const nMeter  = toNum(meter)
   const nPump   = toNum(pump)
@@ -191,7 +195,7 @@ export default function FuelButton({ profile, company, onToast }) {
 
   return (
     <>
-      <div className="card" onClick={openModal}
+      {!hideTrigger && <div className="card" onClick={openModal}
         style={{display:'flex',alignItems:'center',gap:'12px',cursor:'pointer',padding:'14px 16px'}}>
         <div style={{width:'40px',height:'40px',borderRadius:'12px',background:'var(--orange-bg)',display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}}>
           <i className="ti ti-gas-station" style={{fontSize:'21px',color:'var(--orange)'}}/>
@@ -205,7 +209,7 @@ export default function FuelButton({ profile, company, onToast }) {
           </div>
         </div>
         <i className="ti ti-chevron-right" style={{fontSize:'18px',color:'var(--text3)'}}/>
-      </div>
+      </div>}
 
       {todayFills.length > 0 && (
         <div className="card" style={{padding:'10px 16px'}}>
@@ -336,7 +340,7 @@ export default function FuelButton({ profile, company, onToast }) {
             </>)}
 
             {warnings.map((w,i) => (
-              <div key={i} style={{background:'var(--orange-bg)',color:'#7A4500',fontSize:'12px',borderRadius:'var(--rs)',padding:'8px 10px',marginBottom:'8px'}}>
+              <div key={i} style={{background:'var(--orange-bg)',color:'var(--orange-ink)',fontSize:'12px',borderRadius:'var(--rs)',padding:'8px 10px',marginBottom:'8px'}}>
                 <i className="ti ti-alert-triangle"/> {w}
               </div>
             ))}
@@ -356,4 +360,6 @@ export default function FuelButton({ profile, company, onToast }) {
       )}
     </>
   )
-}
+})
+
+export default FuelButton

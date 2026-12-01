@@ -121,7 +121,7 @@ export default function EmpProfile() {
           <div style={{fontSize:'18px',fontWeight:'800'}}>{profile?.full_name}</div>
           <div style={{fontSize:'13px',color:'var(--text2)',marginTop:'6px',display:'flex',alignItems:'center',justifyContent:'center',gap:'6px',flexWrap:'wrap'}}>
             <span className="badge bk">{profile?.poste||'—'}</span>
-            <span className="badge" style={{background:profile?.contract==='heure'?'var(--orange-bg)':'var(--blue-bg)',color:profile?.contract==='heure'?'#7A4500':'var(--blue)'}}>
+            <span className="badge" style={{background:profile?.contract==='heure'?'var(--orange-bg)':'var(--blue-bg)',color:profile?.contract==='heure'?'var(--orange-ink)':'var(--blue)'}}>
               {profile?.contract==='heure'?'À l\'heure':'Fixe mensuel'}
             </span>
           </div>
@@ -151,21 +151,21 @@ export default function EmpProfile() {
           </div>
           <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginBottom:'8px'}}>
             <div style={{background:'var(--green-bg)',borderRadius:'var(--rs)',padding:'10px',textAlign:'center'}}>
-              <div style={{fontSize:'10px',fontWeight:'700',color:'#0A5E45',marginBottom:'3px'}}>TRAVAILLÉ</div>
-              <div style={{fontSize:'22px',fontWeight:'800',color:'#0A5E45'}}>{fmtH(stats.worked)}</div>
-              <div style={{fontSize:'10px',color:'#0A5E45'}}>sur {fmtH(hDue)}</div>
+              <div style={{fontSize:'10px',fontWeight:'700',color:'var(--green-ink)',marginBottom:'3px'}}>TRAVAILLÉ</div>
+              <div style={{fontSize:'22px',fontWeight:'800',color:'var(--green-ink)'}}>{fmtH(stats.worked)}</div>
+              <div style={{fontSize:'10px',color:'var(--green-ink)'}}>sur {fmtH(hDue)}</div>
             </div>
             <div style={{background:supp>=0?'var(--green-bg)':'var(--red-bg)',borderRadius:'var(--rs)',padding:'10px',textAlign:'center'}}>
-              <div style={{fontSize:'10px',fontWeight:'700',color:supp>=0?'#0A5E45':'#8B1F1F',marginBottom:'3px'}}>H. SUPP.</div>
+              <div style={{fontSize:'10px',fontWeight:'700',color:supp>=0?'var(--green-ink)':'var(--red-ink)',marginBottom:'3px'}}>H. SUPP.</div>
               <div style={{fontSize:'22px',fontWeight:'800',color:supp>=0?'var(--green)':'var(--red)'}}>{(supp>=0?'+':'')+fmtH(Math.abs(supp))}</div>
-              <div style={{fontSize:'10px',color:supp>=0?'#0A5E45':'#8B1F1F'}}>{supp>=0?'ce mois':'à rattraper'}</div>
+              <div style={{fontSize:'10px',color:supp>=0?'var(--green-ink)':'var(--red-ink)'}}>{supp>=0?'ce mois':'à rattraper'}</div>
             </div>
           </div>
           <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px'}}>
             <div style={{background:'var(--orange-bg)',borderRadius:'var(--rs)',padding:'10px',textAlign:'center'}}>
-              <div style={{fontSize:'10px',fontWeight:'700',color:'#7A4500',marginBottom:'3px'}}>VAC. REST.</div>
-              <div style={{fontSize:'22px',fontWeight:'800',color:'#7A4500'}}>{vacRest}</div>
-              <div style={{fontSize:'10px',color:'#7A4500'}}>/ {profile?.vac_droit||20} j</div>
+              <div style={{fontSize:'10px',fontWeight:'700',color:'var(--orange-ink)',marginBottom:'3px'}}>VAC. REST.</div>
+              <div style={{fontSize:'22px',fontWeight:'800',color:'var(--orange-ink)'}}>{vacRest}</div>
+              <div style={{fontSize:'10px',color:'var(--orange-ink)'}}>/ {profile?.vac_droit||20} j</div>
             </div>
             <div style={{background:'var(--bg)',border:'1px solid var(--border)',borderRadius:'var(--rs)',padding:'10px',textAlign:'center'}}>
               <div style={{fontSize:'10px',fontWeight:'700',color:'var(--text2)',marginBottom:'3px'}}>JOURS</div>

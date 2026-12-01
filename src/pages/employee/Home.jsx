@@ -6,6 +6,8 @@ import { format, parseISO } from 'date-fns'
 import { fr } from 'date-fns/locale'
 import FuelButton from '../../components/FuelButton'
 import TankLevel from '../../components/TankLevel'
+import Cockpit from '../../components/Cockpit'
+import PisteMap from '../../components/PisteMap'
 
 const MAX_MS = 24 * 60 * 60 * 1000
 
@@ -31,6 +33,7 @@ export default function EmpHome() {
   const [freeInput, setFreeInput] = useState(false)
   const [depointing, setDepointing] = useState(false)
   const [pauseLoading, setPauseLoading] = useState(false)
+  const fuelRef = useRef(null)
 
   const today = format(new Date(), 'yyyy-MM-dd')
   const dateLabel = format(new Date(), "EEEE d MMMM", { locale: fr })
@@ -92,6 +95,8 @@ export default function EmpHome() {
   }, [company])
 
   const canTypeFree = company?.sector_input_mode !== 'locked'
+  const mt = company?.theme === 'mountain'   // thème Montagne : cockpit + vocabulaire de cabine
+  const pm = company?.theme === 'pistes'     // thème Plan des pistes : plan de montagne
   const needCode = company?.require_daily_code !== false
 
   function getWorkedMs() {
@@ -279,9 +284,9 @@ export default function EmpHome() {
       </div>
 
       <div className="content">
-        <div style={{fontSize:'14px',color:'var(--text2)'}}>
+        {!mt && !pm && <div style={{fontSize:'14px',color:'var(--text2)'}}>
           Bonjour <strong style={{color:'var(--text)'}}>{firstName}</strong> · {dateLabel}
-        </div>
+        </div>}
 
         {/* Oubli de dépointage */}
         {isError && (
@@ -311,8 +316,33 @@ export default function EmpHome() {
           </Link>
         )}
 
-        {/* ═══ POINTAGE ═══ */}
-        <div className={`punch ${isError ? 'punch-error' : isWorking||isPaused ? 'punch-live' : isDone ? 'punch-done' : 'punch-idle'}`}>
+        {/* ═══ POINTAGE — thème Montagne : cockpit ═══ */}
+        {mt && (
+          <Cockpit
+            profile={profile} company={company} log={log} myShift={myShift} now={now} workedMs={workedMs}
+            isError={isError} isWorking={isWorking} isPaused={isPaused} isDone={isDone}
+            currentSector={currentOpenSegment()?.sector} pauseLoading={pauseLoading}
+            onStart={punch} onRestart={startPunchFlow} onStop={()=>setShowDepoint(true)}
+            onPause={togglePause}
+            onSector={()=>{ setSectorInput(''); setShowSectorModal(true) }}
+            onFuel={()=>fuelRef.current?.open()}
+          />
+        )}
+
+        {/* ═══ POINTAGE — thème Plan des pistes ═══ */}
+        {pm && (
+          <PisteMap
+            profile={profile} company={company} log={log} myShift={myShift} now={now} workedMs={workedMs}
+            isError={isError} isWorking={isWorking} isPaused={isPaused} isDone={isDone}
+            currentSector={currentOpenSegment()?.sector} segments={segments} pauseLoading={pauseLoading}
+            onStart={punch} onRestart={startPunchFlow} onStop={()=>setShowDepoint(true)}
+            onPause={togglePause}
+            onSector={()=>{ setSectorInput(''); setShowSectorModal(true) }}
+          />
+        )}
+
+        {/* ═══ POINTAGE — thèmes Classique, Sauge, Ardoise ═══ */}
+        {!mt && !pm && <div className={`punch ${isError ? 'punch-error' : isWorking||isPaused ? 'punch-live' : isDone ? 'punch-done' : 'punch-idle'}`}>
 
           {/* En-tête d'état */}
           {isError && <div className="punch-eyebrow">Dépointage manquant</div>}
@@ -394,11 +424,11 @@ export default function EmpHome() {
               </div>
             </>
           )}
-        </div>
+        </div>}
 
-        {/* Carburant — si l'option est activée */}
-        <FuelButton profile={profile} company={company} onToast={showToast}/>
-        <TankLevel company={company}/>
+        {/* Carburant — si l'option est activée (en Montagne, le bouton est dans le cockpit) */}
+        <FuelButton ref={fuelRef} profile={profile} company={company} onToast={showToast} hideTrigger={mt}/>
+        {!mt && <TankLevel company={company}/>}
 
         {/* Secteurs du jour — après dépointage */}
         {company?.sectors_enabled && segments.length > 0 && isDone && (
@@ -456,7 +486,7 @@ export default function EmpHome() {
                 <i className={`ti ${needCode?'ti-shield-lock':'ti-map-pin'}`} style={{fontSize:'22px',color:'var(--blue)'}}/>
               </div>
               <div>
-                <div style={{fontSize:'18px',fontWeight:'800'}}>{needCode?'Code de pointage':'Démarrer la journée'}</div>
+                <div style={{fontSize:'18px',fontWeight:'800'}}>{needCode?(mt?'Code moteur du jour':'Code de pointage'):(mt?'Démarrer le service':'Démarrer la journée')}</div>
                 <div style={{fontSize:'13px',color:'var(--text2)'}}>{needCode?'Le code affiché sur place':'Choisissez votre secteur de départ'}</div>
               </div>
             </div>
@@ -477,12 +507,12 @@ export default function EmpHome() {
             {codeError && <div style={{color:'var(--red)',fontSize:'13px',marginBottom:'10px',textAlign:'center'}}>{codeError}</div>}
             {company?.sectors_enabled && (
               <div style={{marginBottom:'10px'}}>
-                <div className="il" style={{marginBottom:'7px'}}>Secteur de départ (optionnel)</div>
+                <div className="il" style={{marginBottom:'7px'}}>{(mt||pm)?'Piste de départ (optionnel)':'Secteur de départ (optionnel)'}</div>
                 {zones.length > 0 && !freeInput && (
                   <div style={{display:'flex',flexWrap:'wrap',gap:'7px',marginBottom:'8px'}}>
                     {zones.map(z=>(
                       <button key={z.id} onClick={()=>setStartSector(startSector===z.name?'':z.name)}
-                        style={{border:`1.5px solid ${startSector===z.name?'var(--accent)':'var(--border)'}`,background:startSector===z.name?'var(--accent)':'var(--surface)',color:startSector===z.name?'#fff':'var(--text)',borderRadius:'10px',padding:'10px 13px',fontSize:'14px',fontWeight:'700',cursor:'pointer',fontFamily:'inherit'}}>
+                        style={{border:`1.5px solid ${startSector===z.name?'var(--accent)':'var(--border)'}`,background:startSector===z.name?'var(--accent)':'var(--surface)',color:startSector===z.name?'var(--on-accent)':'var(--text)',borderRadius:'10px',padding:'10px 13px',fontSize:'14px',fontWeight:'700',cursor:'pointer',fontFamily:'inherit'}}>
                         {z.name}
                       </button>
                     ))}
@@ -517,7 +547,7 @@ export default function EmpHome() {
                 <i className="ti ti-map-pin" style={{fontSize:'22px',color:'var(--blue)'}}/>
               </div>
               <div>
-                <div style={{fontSize:'18px',fontWeight:'800'}}>Changer de secteur</div>
+                <div style={{fontSize:'18px',fontWeight:'800'}}>{(mt||pm)?'Changer de piste':'Changer de secteur'}</div>
                 <div style={{fontSize:'13px',color:'var(--text2)'}}>Le compteur continue de tourner</div>
               </div>
             </div>
@@ -574,13 +604,13 @@ export default function EmpHome() {
                 <i className="ti ti-player-stop" style={{fontSize:'22px',color:'var(--red)'}}/>
               </div>
               <div>
-                <div style={{fontSize:'18px',fontWeight:'800'}}>Terminer la journée ?</div>
-                <div style={{fontSize:'13px',color:'var(--text2)'}}>Temps travaillé : {fmtHM(workedMs)}</div>
+                <div style={{fontSize:'18px',fontWeight:'800'}}>{mt?'Couper le moteur ?':'Terminer la journée ?'}</div>
+                <div style={{fontSize:'13px',color:'var(--text2)'}}>{mt?'Heures de service':'Temps travaillé'} : {fmtHM(workedMs)}</div>
               </div>
             </div>
             <textarea className="if" rows="2" placeholder="Remarque optionnelle…" value={remark} onChange={e=>setRemark(e.target.value)} style={{marginBottom:'16px'}}/>
             <button className="btn btn-r" onClick={depoint} disabled={depointing}>
-              <i className="ti ti-check"/>{depointing?'…':'Confirmer le dépointage'}
+              <i className="ti ti-check"/>{depointing?'…':(mt?'Fin de service':'Confirmer le dépointage')}
             </button>
             <button className="btn btn-s" style={{marginTop:'8px'}} onClick={()=>setShowDepoint(false)}>Annuler</button>
           </div>

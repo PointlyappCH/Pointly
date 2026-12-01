@@ -32,6 +32,46 @@ export default function TankLevel({ company, isAdmin = false }) {
 
   const missing = types.filter(t => t.start_liters == null)
 
+  // Thème Montagne : jauges verticales façon tableau de bord
+  if (company?.theme === 'mountain') {
+    const shown = types.filter(t => t.start_liters != null)
+    return (
+      <div className="ck">
+        {shown.length > 0 && (
+          <div style={{display:'grid',gridTemplateColumns:`repeat(${Math.min(shown.length,2)}, 1fr)`,gap:'8px'}}>
+            {shown.map(t => {
+              const level = levels[t.id]
+              const cap   = Number(t.capacity) || null
+              const alert = t.alert_liters != null && level != null && level <= Number(t.alert_liters)
+              const pct   = cap && level != null ? Math.max(0, Math.min(100, level / cap * 100)) : null
+              return (
+                <div key={t.id} className="ck-scr" style={{display:'flex',alignItems:'center',gap:'10px',borderColor: alert ? '#6B2D27' : undefined}}>
+                  <div className="ck-gauge" style={{padding:0}}>
+                    <div className="tube" style={{height:'58px'}}><div style={{height:(pct ?? 50)+'%',background: alert ? 'var(--red)' : 'var(--accent)'}}/></div>
+                  </div>
+                  <div style={{minWidth:0}}>
+                    <div className="ck-cap" style={alert ? {color:'var(--red)'} : undefined}>CITERNE {t.name.toUpperCase()}</div>
+                    <div style={{fontFamily:'var(--mono)',fontSize:'19px',color: alert ? 'var(--red)' : 'var(--text)'}}>{fmtLiters(level)} L</div>
+                    <div style={{fontSize:'10px',color: alert ? 'var(--red)' : 'var(--text3)'}}>
+                      {alert
+                        ? (isAdmin ? `Sous ${fmtLiters(t.alert_liters)} L · commander` : 'Niveau bas · prévenez')
+                        : (pct != null ? `${Math.round(pct)} % · ${fmtLiters(cap)} L` : 'estimation')}
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+        {isAdmin && missing.length > 0 && (
+          <Link to="/admin/settings" style={{textDecoration:'none',fontSize:'12px',color:'var(--text3)'}}>
+            <i className="ti ti-info-circle"/> Niveau à saisir pour : {missing.map(t=>t.name).join(', ')} →
+          </Link>
+        )}
+      </div>
+    )
+  }
+
   return (
     <div className="card">
       <div className="card-title">Citernes</div>
