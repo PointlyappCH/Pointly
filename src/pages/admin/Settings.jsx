@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
 import { getTankDetails, loadFuelTypes, fmtLiters } from '../../lib/fuel'
+import { downloadBackup, lastBackupDate } from '../../lib/backup'
 
 export default function AdminSettings() {
   const { profile, company, refreshProfile } = useAuth()
@@ -24,6 +25,7 @@ export default function AdminSettings() {
   const [newFuelCap, setNewFuelCap] = useState('')
   const [newFuelNow, setNewFuelNow] = useState('')
   const [openGauge, setOpenGauge] = useState(null)   // carburant dont on corrige le niveau
+  const [backingUp, setBackingUp] = useState('')     // table en cours de sauvegarde
   const [gauges, setGauges] = useState({})   // saisie jauge par carburant
 
   function showToast(msg){ setToast(msg); setTimeout(()=>setToast(''),2800) }
@@ -94,6 +96,17 @@ export default function AdminSettings() {
   }
 
   const numOrNull = v => { const n = Number(String(v).replace(/\s/g,'').replace(',','.')); return String(v).trim()==='' || !Number.isFinite(n) ? null : n }
+
+  async function doBackup() {
+    if (!company || backingUp) return
+    setBackingUp('…')
+    try {
+      const { counts } = await downloadBackup(company, t => setBackingUp(t))
+      showToast(`Sauvegarde téléchargée ✅ (${counts.time_logs || 0} pointages)`)
+    } catch (e) {
+      showToast('Erreur : ' + e.message)
+    } finally { setBackingUp('') }
+  }
 
   async function loadFuel() {
     if (!company) return
@@ -660,6 +673,24 @@ export default function AdminSettings() {
               </button>
             </div>
           ))}
+        </div>
+
+        {/* Sauvegarde des données */}
+        <div className="card">
+          <div className="card-title">Sauvegarde des données</div>
+          <div style={{fontSize:'12px',color:'var(--text2)',lineHeight:'1.55',marginBottom:'10px'}}>
+            Télécharge toutes les données de l'entreprise (pointages, pauses, planning, carburant, équipe…)
+            dans un seul fichier. À faire <strong>chaque mois</strong> et à garder en lieu sûr : les relevés
+            d'heures doivent être conservés 5 ans et l'hébergement gratuit ne permet pas de restauration.
+          </div>
+          <div style={{fontSize:'12px',color: lastBackupDate(company) ? 'var(--text3)' : 'var(--orange-ink)',marginBottom:'10px'}}>
+            {lastBackupDate(company)
+              ? `Dernière sauvegarde depuis cet appareil : ${new Date(lastBackupDate(company)).toLocaleDateString('fr-CH')}`
+              : 'Aucune sauvegarde depuis cet appareil'}
+          </div>
+          <button className="btn btn-s" onClick={doBackup} disabled={!!backingUp}>
+            <i className="ti ti-download"/>{backingUp ? `Sauvegarde en cours (${backingUp})…` : 'Télécharger une sauvegarde complète'}
+          </button>
         </div>
 
         <button className="btn btn-p" onClick={saveCompany} disabled={loading}>

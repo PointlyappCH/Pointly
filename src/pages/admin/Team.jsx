@@ -5,7 +5,9 @@ import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
 
 export default function AdminTeam() {
-  const { company, addEmployee, updateEmployee } = useAuth()
+  const { company, addEmployee, updateEmployee, isAdmin } = useAuth()
+  // Le modérateur consulte l'équipe ; seules les modifications de fiches sont réservées à l'admin
+  function adminOnly() { if (isAdmin) return false; showToast("Seul l'admin peut modifier l'équipe"); return true }
   const [emps, setEmps]       = useState([])
   const [postes, setPostes]   = useState([])
   const [showAdd, setShowAdd] = useState(false)
@@ -45,6 +47,7 @@ export default function AdminTeam() {
   useEffect(() => { loadAll() }, [company])
 
   async function handleAdd(e) {
+    if (adminOnly()) return
     e.preventDefault(); setErr(''); setLoading(true)
     try {
       await addEmployee({ fullName:form.name, email:form.email, password:form.pwd,
@@ -58,6 +61,7 @@ export default function AdminTeam() {
   }
 
   async function handleEdit(e) {
+    if (adminOnly()) return
     e.preventDefault(); setErr(''); setLoading(true)
     try {
       await updateEmployee(editEmp.id, {
@@ -72,6 +76,7 @@ export default function AdminTeam() {
   }
 
   async function resetPassword() {
+    if (adminOnly()) return
     if (!newPwd || newPwd.length < 6) { showToast('Minimum 6 caractères'); return }
     if (!resetEmp) return
     setLoading(true)
@@ -112,6 +117,7 @@ export default function AdminTeam() {
   // Archiver plutôt que supprimer : l'employé ne peut plus se connecter et disparaît
   // des listes, mais ses heures restent (conservation légale 5 ans, art. 73 OLT 1).
   async function archiveEmployee() {
+    if (adminOnly()) return
     if (!confirmDelete) return
     setLoading(true)
     const { error } = await supabase.from('profiles')
@@ -126,6 +132,7 @@ export default function AdminTeam() {
   // Nommer (ou retirer) la fiduciaire : elle n'a alors accès qu'à l'export des heures
   // et du carburant, en lecture seule (règles appliquées par la base).
   async function toggleFiduciary() {
+    if (adminOnly()) return
     if (!fiduTarget) return
     const makeFidu = fiduTarget.role !== 'fiduciary'
     setLoading(true)
@@ -139,6 +146,7 @@ export default function AdminTeam() {
   }
 
   async function reactivateEmployee(emp) {
+    if (adminOnly()) return
     const { error } = await supabase.from('profiles').update({ archived_at: null }).eq('id', emp.id)
     if (error) { showToast('Erreur : '+error.message); return }
     showToast(emp.full_name+' réactivé ✅')
@@ -146,17 +154,20 @@ export default function AdminTeam() {
   }
 
   async function addPoste() {
+    if (adminOnly()) return
     if (!newPoste.trim() || !company) return
     await supabase.from('postes').insert({ company_id: company.id, name: newPoste.trim() })
     setNewPoste(''); loadAll(); showToast('Poste ajouté ✅')
   }
 
   async function deletePoste(id) {
+    if (adminOnly()) return
     await supabase.from('postes').delete().eq('id', id)
     loadAll()
   }
 
   async function assignPoste(empId, posteName) {
+    if (adminOnly()) return
     await supabase.from('profiles').update({ poste: posteName }).eq('id', empId)
     loadAll(); showToast('Poste assigné ✅')
   }
@@ -267,7 +278,7 @@ export default function AdminTeam() {
       <div className="topbar">
         <Link to="/admin" style={{textDecoration:'none',color:'var(--text2)'}}><i className="ti ti-arrow-left" style={{fontSize:'22px'}}/></Link>
         <h1>Équipe & Postes</h1>
-        {tab==='team' && <button className="btn btn-sm btn-p" onClick={()=>{setShowAdd(true);setEditEmp(null);setErr('');setForm(emptyForm)}}><i className="ti ti-plus"/>Ajouter</button>}
+        {tab==='team' && isAdmin && <button className="btn btn-sm btn-p" onClick={()=>{setShowAdd(true);setEditEmp(null);setErr('');setForm(emptyForm)}}><i className="ti ti-plus"/>Ajouter</button>}
         {tab==='postes' && <button className="btn btn-sm btn-p" onClick={()=>document.getElementById('new-poste-input').focus()}><i className="ti ti-plus"/>Nouveau</button>}
       </div>
 

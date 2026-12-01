@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
 import { workedMsOf, loadCurrentLog, punchErrorMessage } from '../../lib/time'
+import { useOfflinePunch, getQueue, getLocalLog } from '../../lib/offline'
 import { format, parseISO } from 'date-fns'
 import { fr } from 'date-fns/locale'
 import FuelButton from '../../components/FuelButton'
@@ -37,6 +38,8 @@ export default function EmpHome() {
   const [depointing, setDepointing] = useState(false)
   const [pauseLoading, setPauseLoading] = useState(false)
   const fuelRef = useRef(null)
+  // Pointage hors réseau : gardé sur le téléphone puis envoyé automatiquement
+  const { pending: offlinePending, act } = useOfflinePunch(() => loadLog(), msg => showToast(msg))
 
   const today = format(new Date(), 'yyyy-MM-dd')
   const dateLabel = format(new Date(), "EEEE d MMMM", { locale: fr })
@@ -63,7 +66,7 @@ export default function EmpHome() {
         supabase.from('shifts').select('*').eq('user_id', profile.id).eq('shift_date', today).maybeSingle(),
         supabase.from('exchanges').select('id').eq('target_id', profile.id).eq('status','pending'),
       ])
-      setLog(l); setMyShift(s); setPendingExchanges((ex||[]).length)
+      setLog(getQueue().length && getLocalLog() ? getLocalLog() : l); setMyShift(s); setPendingExchanges((ex||[]).length)
       if (l?.id) {
         const { data: segs } = await supabase.from('shift_segments')
           .select('*').eq('time_log_id', l.id).order('started_at')
@@ -137,8 +140,14 @@ export default function EmpHome() {
       const nc = company.require_daily_code !== false
       if (nc && !codeInput.trim()) { setCodeError('Entre le code affiché sur place'); setCheckingCode(false); return }
       // Le serveur vérifie le code et crée (ou reprend) le service : rien n'est calculé ici
-      const { data: newLog, error: insErr } = await supabase.rpc('punch_in', { p_code: nc ? codeInput.trim() : null })
-      if (insErr) throw insErr
+      const r = await act('in', { code: nc ? codeInput.trim() : null }, log)
+      if (r.error) throw r.error
+      if (r.offline) {
+        setLog(r.data); setShowCodeModal(false); setCodeInput(''); setStartSector('')
+        showToast('📡 Pas de réseau : pointage gardé, envoi automatique')
+        return
+      }
+      const newLog = r.data
 
       if (newLog && company.sectors_enabled) {
         const { data: resolved } = await supabase.rpc('resolve_sector', {
@@ -174,8 +183,9 @@ export default function EmpHome() {
     const nowIso = new Date().toISOString()
     try {
       if (isPaused) {
-        const { error } = await supabase.rpc('toggle_pause', { p_log: log.id })
-        if (error) throw error
+        const r = await act('pause', {}, log)
+        if (r.error) throw r.error
+        if (r.offline) { setLog(r.data); return }
         if (company?.sectors_enabled) {
           const lastSector = segments[segments.length-1]?.sector || 'Général'
           await supabase.from('shift_segments').insert({
@@ -184,8 +194,9 @@ export default function EmpHome() {
           })
         }
       } else {
-        const { error } = await supabase.rpc('toggle_pause', { p_log: log.id })
-        if (error) throw error
+        const r = await act('pause', {}, log)
+        if (r.error) throw r.error
+        if (r.offline) { setLog(r.data); return }
         if (company?.sectors_enabled) {
           const open = currentOpenSegment()
           if (open) await supabase.from('shift_segments').update({ ended_at: nowIso }).eq('id', open.id)
@@ -238,8 +249,13 @@ export default function EmpHome() {
         if (open) await supabase.from('shift_segments').update({ ended_at: nowIso }).eq('id', open.id)
       }
       // Le serveur ferme le service et calcule les heures nettes
-      const { error } = await supabase.rpc('punch_out', { p_log: log.id, p_remark: remark || null })
-      if (error) throw error
+      const r = await act('out', { remark: remark || null }, log)
+      if (r.error) throw r.error
+      if (r.offline) {
+        setLog(r.data); setShowDepoint(false); setRemark('')
+        showToast('📡 Pas de réseau : dépointage gardé, envoi automatique')
+        return
+      }
 
       setShowDepoint(false); setRemark('')
       await loadLog()
@@ -296,6 +312,12 @@ export default function EmpHome() {
           </Link>
         )}
 
+        {offlinePending > 0 && (
+          <div style={{background:'var(--blue-bg)',border:'1px solid var(--blue)',borderRadius:'var(--rs)',padding:'10px 12px',fontSize:'13px',color:'var(--blue-ink)',display:'flex',gap:'10px',alignItems:'center'}}>
+            <i className="ti ti-wifi-off" style={{fontSize:'20px'}}/>
+            <div><strong>Hors réseau</strong> — {offlinePending} pointage{offlinePending>1?'s':''} gardé{offlinePending>1?'s':''} sur le téléphone avec l'heure exacte. Envoi automatique au retour du réseau.</div>
+          </div>
+        )}
         {/* Rappel des pauses obligatoires (art. 15 LTr) */}
         <LegalPauseNotice log={log} now={now} company={company}/>
         {fixedPause && (isWorking || isPaused) && (

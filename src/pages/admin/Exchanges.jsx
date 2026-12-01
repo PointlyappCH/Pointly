@@ -31,9 +31,11 @@ export default function AdminExchanges() {
     return () => supabase.removeChannel(ch)
   }, [company])
 
+  // Valider = le serveur échange réellement les deux shifts dans le planning
   async function approve(id) {
-    await supabase.from('exchanges').update({ admin_approved: true }).eq('id', id)
-    load(); showToast('Échange validé ✅')
+    const { error } = await supabase.rpc('approve_exchange', { p_id: id })
+    if (error) { showToast('Erreur : ' + error.message); return }
+    load(); showToast('Échange validé, planning mis à jour ✅')
   }
   async function reject(id) {
     await supabase.from('exchanges').update({ status:'refused', admin_approved: false }).eq('id', id)

@@ -217,7 +217,7 @@ export default function AdminCorrections() {
                       <div style={{flex:1}}>
                         <div style={{fontSize:'13px',fontWeight:'600'}}>
                           {fmtTime(log.punched_in)} → {fmtTime(log.punched_out)}
-                          {Number(log.pause_minutes)>0 && ` · pauses ${Math.round(Number(log.pause_minutes))} min`}
+                          {Number(log.pause_minutes)>0 && ` · pauses ${Math.round(Number(log.pause_minutes))} min`}{log.offline && ' · 📡 hors réseau'}
                         </div>
                         {log.remark && <div style={{fontSize:'11px',color:'var(--text3)',fontStyle:'italic',marginTop:'2px'}}>{log.remark}</div>}
                       </div>
@@ -325,7 +325,7 @@ export default function AdminCorrections() {
                     <div style={{fontSize:'14px',fontWeight:'700'}}>{p?.full_name}</div>
                     <div style={{fontSize:'12px',color:'var(--text2)'}}>
                       {fmtTime(log.punched_in)} → {fmtTime(log.punched_out)}
-                      {Number(log.pause_minutes)>0 && ` · pauses ${Math.round(Number(log.pause_minutes))} min`}
+                      {Number(log.pause_minutes)>0 && ` · pauses ${Math.round(Number(log.pause_minutes))} min`}{log.offline && ' · 📡 hors réseau'}
                     </div>
                   </div>
                   <div style={{textAlign:'right'}}>

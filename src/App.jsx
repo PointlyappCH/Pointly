@@ -1,28 +1,31 @@
-import SetPassword from './pages/SetPassword'
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from './hooks/useAuth'
 
 import Login              from './pages/Login'
-import Register           from './pages/Register'
-import AdminHome          from './pages/admin/Home'
-import AdminPlanning      from './pages/admin/Planning'
-import AdminDayView       from './pages/admin/DayView'
-import AdminTeam          from './pages/admin/Team'
-import AdminChat          from './pages/admin/Chat'
-import AdminProfile       from './pages/admin/Profile'
-import AdminCorrections   from './pages/admin/Corrections'
-import AdminExport        from './pages/admin/Export'
-import AdminExchanges     from './pages/admin/Exchanges'
-import AdminSettings      from './pages/admin/Settings'
-import AdminToday         from './pages/admin/Today'
-import AdminStats         from './pages/admin/Stats'
-import EmpHome            from './pages/employee/Home'
-import EmpPlanning        from './pages/employee/Planning'
-import EmpDayView         from './pages/employee/DayView'
-import EmpDispo           from './pages/employee/Dispo'
-import EmpChat            from './pages/employee/Chat'
-import EmpProfile         from './pages/employee/Profile'
-import EmpExchanges       from './pages/employee/Exchanges'
+
+// Chaque page n'est téléchargée qu'au moment où on l'ouvre (démarrage plus rapide en 3G)
+const SetPassword = lazy(() => import('./pages/SetPassword'))
+const Register = lazy(() => import('./pages/Register'))
+const AdminHome = lazy(() => import('./pages/admin/Home'))
+const AdminPlanning = lazy(() => import('./pages/admin/Planning'))
+const AdminDayView = lazy(() => import('./pages/admin/DayView'))
+const AdminTeam = lazy(() => import('./pages/admin/Team'))
+const AdminChat = lazy(() => import('./pages/admin/Chat'))
+const AdminProfile = lazy(() => import('./pages/admin/Profile'))
+const AdminCorrections = lazy(() => import('./pages/admin/Corrections'))
+const AdminExport = lazy(() => import('./pages/admin/Export'))
+const AdminExchanges = lazy(() => import('./pages/admin/Exchanges'))
+const AdminSettings = lazy(() => import('./pages/admin/Settings'))
+const AdminToday = lazy(() => import('./pages/admin/Today'))
+const AdminStats = lazy(() => import('./pages/admin/Stats'))
+const EmpHome = lazy(() => import('./pages/employee/Home'))
+const EmpPlanning = lazy(() => import('./pages/employee/Planning'))
+const EmpDayView = lazy(() => import('./pages/employee/DayView'))
+const EmpDispo = lazy(() => import('./pages/employee/Dispo'))
+const EmpChat = lazy(() => import('./pages/employee/Chat'))
+const EmpProfile = lazy(() => import('./pages/employee/Profile'))
+const EmpExchanges = lazy(() => import('./pages/employee/Exchanges'))
 
 function ProtectedRoute({ children, requireAdmin, requireManager, allowFiduciary }) {
   const { user, profile, loading } = useAuth()
@@ -63,6 +66,7 @@ export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
+        <Suspense fallback={<div className="loading-screen"><div className="spinner"/></div>}>
         <Routes>
           <Route path="/"         element={<RootRedirect />} />
           <Route path="/login"    element={<Login />} />
@@ -99,6 +103,7 @@ export default function App() {
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </Suspense>
       </BrowserRouter>
     </AuthProvider>
   )
