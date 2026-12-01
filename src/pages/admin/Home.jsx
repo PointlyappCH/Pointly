@@ -8,6 +8,8 @@ import { fr } from 'date-fns/locale'
 import FuelButton from '../../components/FuelButton'
 import TankLevel from '../../components/TankLevel'
 import FleetView from '../../components/FleetView'
+import Cockpit from '../../components/Cockpit'
+import PisteMap from '../../components/PisteMap'
 
 const MAX_MS = 24 * 60 * 60 * 1000
 
@@ -26,6 +28,7 @@ export default function AdminHome() {
   const [checkingCode, setCheckingCode] = useState(false)
   const [startSector, setStartSector] = useState('')
   const [segments, setSegments] = useState([])
+  const fuelRef = useRef(null)
   const [showSectorModal, setShowSectorModal] = useState(false)
   const [sectorInput, setSectorInput] = useState('')
   const [savingSector, setSavingSector] = useState(false)
@@ -304,12 +307,38 @@ export default function AdminHome() {
       </div>
 
       <div className="content">
-        <div style={{fontSize:'14px',color:'var(--text2)'}}>
+        {company?.theme !== 'mountain' && company?.theme !== 'pistes' && <div style={{fontSize:'14px',color:'var(--text2)'}}>
           Bonjour <strong style={{color:'var(--text)'}}>{firstName}</strong> · {dateLabel}
-        </div>
+        </div>}
 
-        {/* MON POINTAGE ADMIN */}
-        <div className="card" style={{padding:'16px',textAlign:'center'}}>
+        {/* MON POINTAGE ADMIN — thèmes Montagne et Plan des pistes : même écran que les employés */}
+        {company?.theme === 'mountain' && (
+          <Cockpit
+            profile={profile} company={company} log={myLog} now={now} workedMs={workedMs}
+            myShift={shifts.find(s => s.user_id === profile?.id)}
+            isError={isError} isWorking={isWorking} isPaused={isPaused} isDone={isDone}
+            currentSector={currentOpenSegment()?.sector} pauseLoading={pauseLoading}
+            onStart={punch} onRestart={startPunchFlow} onStop={()=>setShowDepoint(true)}
+            onPause={togglePause}
+            onSector={()=>{ setSectorInput(''); setShowSectorModal(true) }}
+            onFuel={()=>fuelRef.current?.open()}
+            isAdmin chatLink="/admin/chat"
+          />
+        )}
+        {company?.theme === 'pistes' && (
+          <PisteMap
+            profile={profile} company={company} log={myLog} now={now} workedMs={workedMs}
+            myShift={shifts.find(s => s.user_id === profile?.id)}
+            isError={isError} isWorking={isWorking} isPaused={isPaused} isDone={isDone}
+            currentSector={currentOpenSegment()?.sector} segments={segments} pauseLoading={pauseLoading}
+            onStart={punch} onRestart={startPunchFlow} onStop={()=>setShowDepoint(true)}
+            onPause={togglePause}
+            onSector={()=>{ setSectorInput(''); setShowSectorModal(true) }}
+          />
+        )}
+
+        {/* MON POINTAGE ADMIN — thèmes Classique, Sauge, Ardoise */}
+        {company?.theme !== 'mountain' && company?.theme !== 'pistes' && <div className="card" style={{padding:'16px',textAlign:'center'}}>
           <div style={{fontSize:'12px',color:'var(--text2)',marginBottom:'4px',fontWeight:'600'}}>{company?.theme === 'mountain' ? 'MA CABINE' : 'MON POINTAGE'}</div>
           <div style={{fontSize:'26px',fontWeight:'800',fontVariantNumeric:'tabular-nums',margin:'6px 0',color:isError?'var(--red)':'var(--text)'}}>
             {fmtMs(workedMs)}
@@ -339,11 +368,11 @@ export default function AdminHome() {
               📍 {company?.theme === 'mountain' ? 'Piste actuelle' : 'Secteur actuel'} : <strong style={{color:'var(--text)'}}>{currentOpenSegment().sector}</strong> · depuis {format(parseISO(currentOpenSegment().started_at),'HH:mm')}
             </div>
           )}
-        </div>
+        </div>}
 
         {/* Carburant — si l'option est activée */}
-        <FuelButton profile={profile} company={company} onToast={showToast}/>
-        <TankLevel company={company} isAdmin/>
+        <FuelButton ref={fuelRef} profile={profile} company={company} onToast={showToast} hideTrigger={company?.theme === 'mountain'}/>
+        {company?.theme !== 'mountain' && <TankLevel company={company} isAdmin/>}
 
         {/* Thème Montagne : la flotte en direct (y compris les nuits commencées la veille) */}
         {company?.theme === 'mountain' && <FleetView company={company}/>}
@@ -351,7 +380,7 @@ export default function AdminHome() {
         {/* Historique des secteurs du jour */}
         {company?.sectors_enabled && segments.length > 0 && (
           <div className="card">
-            <div className="card-title">{company?.theme === 'mountain' ? 'Mes pistes cette nuit' : "Mes secteurs aujourd'hui"}</div>
+            <div className="card-title">{company?.theme === 'mountain' ? 'Mes pistes cette nuit' : company?.theme === 'pistes' ? "Mes pistes aujourd'hui" : "Mes secteurs aujourd'hui"}</div>
             {segments.map(seg => {
               const end = seg.ended_at ? new Date(seg.ended_at).getTime() : now
               const dur = Math.max(0, end - new Date(seg.started_at).getTime())

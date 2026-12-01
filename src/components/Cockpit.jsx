@@ -64,6 +64,7 @@ export default function Cockpit({
   isError, isWorking, isPaused, isDone,
   currentSector, pauseLoading,
   onStart, onRestart, onStop, onPause, onSector, onFuel,
+  isAdmin = false, chatLink = '/emp/chat',
 }) {
   const [machine, setMachine] = useState('')
   const [tanks, setTanks]     = useState([])
@@ -108,7 +109,7 @@ export default function Cockpit({
     sectorsOn && { key:'piste', icon:'ti-shovel', label:'Piste', on:isWorking, disabled:!isWorking, action:onSector },
     { key:'pause', icon:isPaused ? 'ti-player-play' : 'ti-coffee', label:pauseLoading ? '…' : (isPaused ? 'Reprendre' : 'Pause'), on:isPaused, disabled:!onShift || pauseLoading, action:onPause },
     fuelOn && { key:'plein', icon:'ti-gas-station', label:'Plein', action:onFuel },
-    { key:'radio', icon:'ti-antenna', label:'Radio', link:'/emp/chat' },
+    { key:'radio', icon:'ti-antenna', label:'Radio', link:chatLink },
   ].filter(Boolean)
 
   return (
@@ -170,7 +171,7 @@ export default function Cockpit({
 
       {alerts.length > 0 && (
         <div style={{fontSize:'12px',color:'var(--red-ink)',background:'var(--red-bg)',border:'1px solid #6B2D27',borderRadius:'9px',padding:'7px 10px'}}>
-          <i className="ti ti-alert-triangle"/> {alerts.map(t=>t.name).join(' et ')} bas — prévenez votre responsable
+          <i className="ti ti-alert-triangle"/> {alerts.map(t=>t.name).join(' et ')} bas — {isAdmin ? 'pensez à commander' : 'prévenez votre responsable'}
         </div>
       )}
 
