@@ -14,6 +14,7 @@ export default function AdminCorrections() {
   const [postes, setPostes]   = useState([])
   const [date, setDate]       = useState(format(new Date(),'yyyy-MM-dd'))
   const [addFor, setAddFor]   = useState(null)   // membre sans pointage ce jour
+  const [shifts, setShifts] = useState([])
   const [view, setView]     = useState('day')   // 'day' | 'person'
   const [month, setMonth]     = useState(format(new Date(),'yyyy-MM'))
   const [monthLogs, setMonthLogs] = useState([])
@@ -35,8 +36,19 @@ export default function AdminCorrections() {
       supabase.from('postes').select('*').eq('company_id', company.id).order('name'),
     ])
     setLogs(l||[]); setEmps(e||[]); setPostes(p||[])
+    loadShifts()
     loadMonth()
   }
+
+  async function loadShifts() {
+    if (!company) return
+    const m0=startOfMonth(parseISO(month+'-01')), m1=endOfMonth(m0)
+    const a=format(m0<parseISO(date)?m0:parseISO(date),'yyyy-MM-dd')
+    const b=format(m1>parseISO(date)?m1:parseISO(date),'yyyy-MM-dd')
+    const { data } = await supabase.from('shifts').select('*').eq('company_id',company.id).gte('shift_date',a).lte('shift_date',b)
+    setShifts(data||[])
+  }
+  useEffect(() => { loadShifts() }, [company, month, date])
 
   async function loadMonth() {
     if (!company) return
@@ -68,11 +80,11 @@ export default function AdminCorrections() {
     setSplitRows(sp.length>0 ? sp.map(r=>({name:r.name,hours:String(r.hours)})) : [])
   }
 
-  function openAdd(emp, d) {
+  function openAdd(emp, d, sh) {
     setAddDate(d || date)
     setEditLog(null)
     setAddFor(emp)
-    setForm({ punched_in:'', pause_start:'', pause_end:'', punched_out:'', remark:'', sector: emp.poste||'' })
+    setForm({ punched_in: sh?.start_time?.slice(0,5)||'', pause_start:'', pause_end:'', punched_out: sh?.end_time?.slice(0,5)||'', remark:'', sector: sh?.poste||emp.poste||'' })
     setSplit(false); setSplitRows([])
   }
 
@@ -214,6 +226,12 @@ export default function AdminCorrections() {
             <div style={{fontWeight:'700'}}>{fmtNet(l.net_hours)}</div>
             <button className="btn btn-s btn-sm" onClick={()=>openEdit(l)}><i className="ti ti-pencil"/></button>
           </div>))}
+        {shifts.filter(x=>x.user_id===selPerson.id&&x.shift_date.startsWith(month)&&!ls.some(l=>l.log_date===x.shift_date)).sort((a,b)=>a.shift_date<b.shift_date?-1:1).map(x=>(
+          <div key={x.id} style={{display:'flex',alignItems:'center',gap:'10px',padding:'10px 0',borderBottom:'1px dashed var(--border)',background:'#FFFBF0'}}>
+            <div style={{width:'54px',fontSize:'12px',fontWeight:'700',textTransform:'capitalize'}}>{format(parseISO(x.shift_date),'EEE d',{locale:fr})}</div>
+            <div style={{flex:1,fontSize:'13px',color:'var(--orange)'}}>📅 Planifié {x.start_time?.slice(0,5)}{x.end_time&&'–'+x.end_time.slice(0,5)}{x.poste&&' · '+x.poste}<div style={{fontSize:'11px',color:'var(--text2)'}}>Pas encore de pointage</div></div>
+            <button className="btn btn-s btn-sm" onClick={()=>openAdd(selPerson,x.shift_date,x)}><i className="ti ti-plus"/>Heures</button>
+          </div>))}
         {ls.filter(l=>l.punched_in).length===0 && <div style={{fontSize:'13px',color:'var(--text2)'}}>Aucun pointage ce mois-ci</div>}
       </div>
     </>)
@@ -348,8 +366,12 @@ export default function AdminCorrections() {
             {missing.map(e=>(
               <div key={e.id} style={{display:'flex',alignItems:'center',gap:'10px',padding:'8px 0',borderBottom:'1px solid var(--border)'}}>
                 <div className="av" style={{width:'34px',height:'34px',fontSize:'11px',background:e.color_bg||'#E6F1FB',color:e.color_fg||'#185FA5'}}>{mkIni(e.full_name)}</div>
-                <div style={{flex:1,fontSize:'14px',fontWeight:'700'}}>{e.full_name}{e.id===profile.id&&' (moi)'}</div>
-                <button className="btn btn-s btn-sm" onClick={()=>openAdd(e)}><i className="ti ti-plus"/>Ajouter</button>
+                {(()=>{ const sh=shifts.find(x=>x.user_id===e.id&&x.shift_date===date); return (
+                <div style={{flex:1}}>
+                  <div style={{fontSize:'14px',fontWeight:'700'}}>{e.full_name}{e.id===profile.id&&' (moi)'}</div>
+                  {sh && <div style={{fontSize:'12px',color:'var(--orange)'}}>📅 Prévu {sh.start_time?.slice(0,5)}{sh.end_time&&'–'+sh.end_time.slice(0,5)}{sh.poste&&' · '+sh.poste}</div>}
+                </div>)})()}
+                <button className="btn btn-s btn-sm" onClick={()=>openAdd(e,date,shifts.find(x=>x.user_id===e.id&&x.shift_date===date))}><i className="ti ti-plus"/>Ajouter</button>
               </div>
             ))}
           </div>
