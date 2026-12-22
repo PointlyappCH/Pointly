@@ -362,6 +362,36 @@ export default function DayView() {
               )
             })}
           </div>
+
+          {/* ── HEURES RÉELLES (pointages) : qui a vraiment travaillé, quand ── */}
+          {(() => {
+            const worked = logs.filter(l=>l.punched_in)
+            const colW = 30
+            const toMin = ts => { const d=new Date(ts); return d.getHours()*60+d.getMinutes() }
+            return (
+              <div style={{width:`${Math.max(46, worked.length*colW+8)}px`,flexShrink:0,position:'relative',borderLeft:'1px solid var(--border)',background:'var(--surface)'}}>
+                <div style={{position:'sticky',top:0,fontSize:'8px',fontWeight:'800',color:'var(--text3)',textAlign:'center',padding:'2px 0',letterSpacing:'.05em',zIndex:5,background:'var(--surface)'}}>RÉEL</div>
+                {HOURS.map(h=>(
+                  <div key={h} style={{position:'absolute',top:`${(h-HOUR_START)*HOUR_PX}px`,left:0,right:0,borderTop:'1px solid rgba(0,0,0,.05)',pointerEvents:'none'}}/>
+                ))}
+                {worked.map((l,i)=>{
+                  const emp = emps.find(e=>e.id===l.user_id)
+                  const ini = mkIni(emp?.full_name||'')
+                  const st  = toMin(l.punched_in)
+                  const en  = l.punched_out ? toMin(l.punched_out) : (isToday_ ? nowMin : st)
+                  const top = minToY(Math.max(st, HOUR_START*60))
+                  const h   = Math.max(minToY(Math.min(Math.max(en,st), HOUR_END*60)) - top, 6)
+                  const color = l.error_24h ? 'var(--red)' : 'var(--green)'
+                  const lbl = `${emp?.full_name||''} ${new Date(l.punched_in).toLocaleTimeString('fr-CH',{hour:'2-digit',minute:'2-digit'})} → ${l.punched_out?new Date(l.punched_out).toLocaleTimeString('fr-CH',{hour:'2-digit',minute:'2-digit'}):'en cours'}`
+                  return (
+                    <div key={l.id} title={lbl} style={{position:'absolute',top:`${top}px`,left:`${4+i*colW}px`,width:`${colW-4}px`,height:`${h}px`,background:color,opacity:l.punched_out?.85:1,borderRadius:'6px',display:'flex',alignItems:'flex-start',justifyContent:'center',overflow:'hidden',zIndex:4}}>
+                      {h>=16 && <span style={{fontSize:'8px',fontWeight:'800',color:'#fff',marginTop:'2px'}}>{ini}</span>}
+                    </div>
+                  )
+                })}
+              </div>
+            )
+          })()}
         </div>
 
         {/* Non planifiés */}
