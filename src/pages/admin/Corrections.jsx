@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react'
+import SheetClose from '../../components/SheetClose'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
-import { format, parseISO, addDays, addMonths, startOfMonth, endOfMonth } from 'date-fns'
+import { format, parseISO, addDays, subDays, isToday, startOfMonth, endOfMonth, addMonths, subMonths } from 'date-fns'
 import { fr } from 'date-fns/locale'
 
 export default function AdminCorrections() {
@@ -11,259 +12,254 @@ export default function AdminCorrections() {
   const [emps, setEmps]       = useState([])
   const [editLog, setEditLog] = useState(null)
   const [toast, setToast]     = useState('')
-  const [postes, setPostes]   = useState([])
-  const [date, setDate]       = useState(format(new Date(),'yyyy-MM-dd'))
-  const [addFor, setAddFor]   = useState(null)   // membre sans pointage ce jour
-  const [shifts, setShifts] = useState([])
-  const [view, setView]     = useState('day')   // 'day' | 'person'
-  const [month, setMonth]     = useState(format(new Date(),'yyyy-MM'))
-  const [monthLogs, setMonthLogs] = useState([])
-  const [selPerson, setSelPerson] = useState(null)
-  const [addDate, setAddDate] = useState(format(new Date(),'yyyy-MM-dd'))
-  const [split, setSplit]     = useState(false)
-  const [splitRows, setSplitRows] = useState([])
-  const [form, setForm]       = useState({ punched_in:'', pause_start:'', pause_end:'', punched_out:'', remark:'', sector:'' })
+  const [form, setForm]       = useState({ punched_in:'', punched_out:'', pause_minutes:'', remark:'' })
+  const [editPauses, setEditPauses] = useState([])   // pauses enregistrées du pointage corrigé
+  const [cursor, setCursor]   = useState(new Date())
+  const [mode, setMode]       = useState('day') // 'day' | 'employee'
+  const [selEmpId, setSelEmpId] = useState('')
+  const [empMonthCursor, setEmpMonthCursor] = useState(new Date())
+  const [empLogs, setEmpLogs] = useState([])
+  const [segModal, setSegModal] = useState(null) // { log, segments }
+
+  const dateKey = format(cursor,'yyyy-MM-dd')
 
   function showToast(msg){ setToast(msg); setTimeout(()=>setToast(''),2800) }
 
   async function load() {
     if (!company) return
-    const [{ data: l }, { data: e }, { data: p }] = await Promise.all([
-      supabase.from('time_logs')
-        .select('*, profiles(full_name,color_bg,color_fg)')
-        .eq('company_id', company.id).eq('log_date', date).order('created_at'),
-      supabase.from('profiles').select('*').eq('company_id', company.id).order('full_name'),
-      supabase.from('postes').select('*').eq('company_id', company.id).order('name'),
-    ])
-    setLogs(l||[]); setEmps(e||[]); setPostes(p||[])
-    loadShifts()
-    loadMonth()
-  }
-
-  async function loadShifts() {
-    if (!company) return
-    const m0=startOfMonth(parseISO(month+'-01')), m1=endOfMonth(m0)
-    const a=format(m0<parseISO(date)?m0:parseISO(date),'yyyy-MM-dd')
-    const b=format(m1>parseISO(date)?m1:parseISO(date),'yyyy-MM-dd')
-    const { data } = await supabase.from('shifts').select('*').eq('company_id',company.id).gte('shift_date',a).lte('shift_date',b)
-    setShifts(data||[])
-  }
-  useEffect(() => { loadShifts() }, [company, month, date])
-
-  async function loadMonth() {
-    if (!company) return
-    const m = parseISO(month+'-01')
-    const { data } = await supabase.from('time_logs')
-      .select('*, profiles(full_name,color_bg,color_fg)')
+    // Logs du jour sélectionné (par défaut aujourd'hui) avec erreurs ou incomplets
+    const { data: l } = await supabase.from('time_logs')
+      .select('*, profiles!time_logs_user_id_fkey(full_name,color_bg,color_fg)')
       .eq('company_id', company.id)
-      .gte('log_date', format(startOfMonth(m),'yyyy-MM-dd'))
-      .lte('log_date', format(endOfMonth(m),'yyyy-MM-dd'))
-      .order('log_date')
-    setMonthLogs(data||[])
+      .eq('log_date', dateKey)
+      .order('created_at')
+    const { data: e } = await supabase.rpc('profiles_full')
+      .eq('company_id', company.id).eq('role','employee').order('full_name')
+    setLogs(l||[])
+    setEmps(e||[])
   }
-  useEffect(() => { loadMonth() }, [company, month])
 
-  useEffect(() => { load() }, [company, date])
+  useEffect(() => { load() }, [company, dateKey])
 
-  function toTime(ts){ return ts ? format(parseISO(ts),'HH:mm') : '' }
+  async function loadEmployeeLogs() {
+    if (!company || !selEmpId) { setEmpLogs([]); return }
+    const start = format(startOfMonth(empMonthCursor),'yyyy-MM-dd')
+    const end   = format(endOfMonth(empMonthCursor),'yyyy-MM-dd')
+    const { data } = await supabase.from('time_logs')
+      .select('*, profiles!time_logs_user_id_fkey(full_name,color_bg,color_fg)')
+      .eq('company_id', company.id)
+      .eq('user_id', selEmpId)
+      .gte('log_date', start).lte('log_date', end)
+      .order('log_date', { ascending: false })
+    setEmpLogs(data||[])
+  }
+
+  useEffect(() => { if (mode==='employee') loadEmployeeLogs() }, [mode, selEmpId, empMonthCursor, company])
+
+  async function openSegments(log) {
+    const { data } = await supabase.from('shift_segments')
+      .select('*').eq('time_log_id', log.id).order('started_at')
+    setSegModal({ log, segments: data||[] })
+  }
+
+  // Ouvre l'édition pour un jour donné (existant ou non) depuis la vue par employé
+  function openEditForDate(dateStr) {
+    const emp = emps.find(e=>e.id===selEmpId)
+    const existing = empLogs.find(l=>l.log_date===dateStr)
+    if (existing) { openEdit(existing); return }
+    setEditLog({ id: null, log_date: dateStr, user_id: selEmpId, profiles: emp })
+    setForm({ punched_in:'', punched_out:'', pause_minutes:'', remark:'' }); setEditPauses([])
+  }
 
   function openEdit(log) {
-    setAddFor(null)
     setEditLog(log)
+    function toTime(ts) {
+      if (!ts) return ''
+      return format(parseISO(ts), 'HH:mm')
+    }
     setForm({
-      punched_in: toTime(log.punched_in), pause_start: toTime(log.pause_start),
-      pause_end: toTime(log.pause_end),   punched_out: toTime(log.punched_out),
-      remark: log.remark||'', sector: log.sector||'',
+      punched_in:    toTime(log.punched_in),
+      punched_out:   toTime(log.punched_out),
+      pause_minutes: String(Math.round(Number(log.pause_minutes || 0))),
+      remark:        log.remark||'',
     })
-    const sp = Array.isArray(log.sector_split) ? log.sector_split : []
-    setSplit(sp.length>0)
-    setSplitRows(sp.length>0 ? sp.map(r=>({name:r.name,hours:String(r.hours)})) : [])
+    // Détail des pauses enregistrées (lecture seule, pour aider à corriger le total)
+    setEditPauses([])
+    supabase.from('time_pauses').select('*').eq('time_log_id', log.id).order('started_at')
+      .then(({ data }) => setEditPauses(data || []))
   }
 
-  function openAdd(emp, d, sh) {
-    setAddDate(d || date)
-    setEditLog(null)
-    setAddFor(emp)
-    setForm({ punched_in: sh?.start_time?.slice(0,5)||'', pause_start:'', pause_end:'', punched_out: sh?.end_time?.slice(0,5)||'', remark:'', sector: sh?.poste||emp.poste||'' })
-    setSplit(false); setSplitRows([])
+  // Ouvre l'édition pour un employé qui n'a AUCUN pointage ce jour-là (oubli total)
+  function openAddMissing(emp) {
+    setEditLog({ id: null, log_date: dateKey, user_id: emp.id, profiles: emp })
+    setForm({ punched_in:'', punched_out:'', pause_minutes:'', remark:'' }); setEditPauses([])
   }
 
   function toISO(timeStr, baseDate) {
     if (!timeStr) return null
-    return new Date(`${baseDate}T${timeStr}:00`).toISOString()
-  }
-
-  function computeNet() {
-    if (!form.punched_in || !form.punched_out) return null
-    const base = editLog?.log_date || addDate
-    const pi=new Date(`${base}T${form.punched_in}:00`)
-    let po=new Date(`${base}T${form.punched_out}:00`)
-    if (po<=pi) po=new Date(po.getTime()+86400000)   // départ après minuit
-    let pause=0
-    if (form.pause_start && form.pause_end) pause=(new Date(`${base}T${form.pause_end}:00`)-new Date(`${base}T${form.pause_start}:00`))/3600000
-    return Math.max(0,(po-pi)/3600000-pause)
+    const [h,m] = timeStr.split(':')
+    const d = new Date(baseDate)
+    d.setHours(parseInt(h), parseInt(m), 0, 0)
+    return d.toISOString()
   }
 
   async function saveCorrection() {
-    const isNew = !editLog
-    if (isNew && (!form.punched_in || !form.punched_out)) { showToast('Arrivée et départ requis'); return }
-    const base = isNew ? addDate : editLog.log_date
-    const pi = toISO(form.punched_in, base)
-    const ps = toISO(form.pause_start, base)
-    const pe = toISO(form.pause_end, base)
-    let po = toISO(form.punched_out, base)
-    if (pi && po && new Date(po) <= new Date(pi)) po = new Date(new Date(po).getTime()+86400000).toISOString()
-    const net = computeNet()
-
-    let sp = null
-    if (split) {
-      sp = splitRows.map(r=>({name:r.name, hours:parseFloat(String(r.hours).replace(',','.'))||0})).filter(r=>r.name&&r.hours>0)
-      if (net!=null && sp.length) {
-        const tot = sp.reduce((a,r)=>a+r.hours,0)
-        if (Math.abs(tot-net)>0.02) { showToast(`Total secteurs (${tot.toFixed(2)}h) ≠ heures nettes (${net.toFixed(2)}h)`); return }
-      }
-      if (!sp.length) sp = null
+    if (!editLog) return
+    const base = editLog.log_date
+    const pi   = toISO(form.punched_in,  base)
+    let   po   = toISO(form.punched_out, base)
+    // Service de nuit (ex. 21:00 → 05:00) : le départ est le lendemain
+    if (pi && po && new Date(po) <= new Date(pi)) {
+      const d = new Date(po); d.setDate(d.getDate() + 1); po = d.toISOString()
     }
+    const pauseMin = Math.max(0, Number(String(form.pause_minutes).replace(',', '.')) || 0)
+    // Les heures nettes sont recalculées par la base à l'enregistrement
+
+    // Remarque automatique pour tracer une saisie/correction manuelle
+    const AUTO_TAG = 'Heures modifiées manuellement'
+    let finalRemark = form.remark.trim()
+    if (!finalRemark) finalRemark = AUTO_TAG
+    else if (!finalRemark.includes(AUTO_TAG)) finalRemark = `${AUTO_TAG} — ${finalRemark}`
 
     const payload = {
-      punched_in:pi, pause_start:ps, pause_end:pe, punched_out:po, net_hours:net,
-      remark: form.remark||null, sector: form.sector||null, sector_split: sp,
-      is_modified:true, modified_by:profile.id, error_24h:false,
+      punched_in:    pi,
+      punched_out:   po,
+      pause_minutes: pauseMin,
+      remark:        finalRemark,
+      is_modified: true,
+      modified_by: profile.id,
+      error_24h:   false,
     }
-    const { error } = isNew
-      ? await supabase.from('time_logs').insert({ ...payload, user_id:addFor.id, company_id:company.id, log_date:base })
-      : await supabase.from('time_logs').update(payload).eq('id', editLog.id)
+
+    const { error } = editLog.id
+      ? await supabase.from('time_logs').update(payload).eq('id', editLog.id)
+      : await supabase.from('time_logs').insert({
+          ...payload,
+          user_id: editLog.user_id,
+          company_id: company.id,
+          log_date: editLog.log_date,
+        })
+
     if (error) { showToast('Erreur : '+error.message); return }
-    setEditLog(null); setAddFor(null); load()
-    showToast(isNew ? 'Heures ajoutées ✅' : 'Correction enregistrée ✅')
+    setEditLog(null)
+    load()
+    if (mode==='employee') loadEmployeeLogs()
+    showToast('Correction enregistrée ✅')
   }
 
   function mkIni(name=''){ const p=name.trim().split(' '); return((p[0]||'').substring(0,2)+(p[1]||'').substring(0,1)).toUpperCase() }
   function fmtTime(ts){ if(!ts)return'—'; return format(parseISO(ts),'HH:mm') }
   function fmtNet(h){ if(!h&&h!==0)return'—'; const ih=Math.floor(h); const im=Math.round((h-ih)*60); return `${ih}h${String(im).padStart(2,'0')}` }
 
-  function secLabel(log){
-    const sp = Array.isArray(log.sector_split)?log.sector_split:[]
-    const txt = sp.length ? sp.map(r=>`${r.name} ${fmtNet(r.hours)}`).join(' · ') : log.sector
-    return txt
-      ? <div style={{fontSize:'11px',color:'var(--blue,#185FA5)',fontWeight:'600',marginTop:'2px'}}><i className="ti ti-tag"/> {txt}</div>
-      : <div style={{fontSize:'11px',color:'var(--text3)',marginTop:'2px'}}>Secteur non renseigné</div>
-  }
-  function sectorTotals(list){
-    const t={}
-    list.forEach(l=>{ if(!l.punched_in) return
-      const sp=Array.isArray(l.sector_split)&&l.sector_split.length?l.sector_split:[{name:l.sector||'Non renseigné',hours:l.net_hours||0}]
-      sp.forEach(r=>{ t[r.name]=(t[r.name]||0)+(r.hours||0) }) })
-    return Object.entries(t).sort((a,b)=>b[1]-a[1])
-  }
-  const missing  = emps.filter(e=>!logs.some(l=>l.user_id===e.id))
   const errors   = logs.filter(l=>l.error_24h || (!l.punched_out && l.punched_in))
   const modified = logs.filter(l=>l.is_modified)
   const normal   = logs.filter(l=>!l.error_24h && l.punched_out && !l.is_modified)
-
-  function personView(){
-    const mDate=parseISO(month+'-01')
-    const nav=(
-      <div className="card" style={{display:'flex',alignItems:'center',gap:'8px',padding:'10px 12px'}}>
-        <button className="btn btn-s btn-sm" onClick={()=>setMonth(format(addMonths(mDate,-1),'yyyy-MM'))}><i className="ti ti-chevron-left"/></button>
-        <div style={{flex:1,textAlign:'center',fontWeight:'800',textTransform:'capitalize'}}>{format(mDate,'MMMM yyyy',{locale:fr})}</div>
-        <button className="btn btn-s btn-sm" onClick={()=>setMonth(format(addMonths(mDate,1),'yyyy-MM'))}><i className="ti ti-chevron-right"/></button>
-      </div>)
-    if(!selPerson){
-      return (<>
-        {nav}
-        <div className="card">
-          <div className="card-title">Équipe — touche un nom pour le détail</div>
-          {emps.map(e=>{
-            const ls=monthLogs.filter(l=>l.user_id===e.id&&l.punched_in)
-            const tot=ls.reduce((a,l)=>a+(l.net_hours||0),0)
-            return (
-              <div key={e.id} onClick={()=>setSelPerson(e)} style={{display:'flex',alignItems:'center',gap:'10px',padding:'10px 0',borderBottom:'1px solid var(--border)',cursor:'pointer'}}>
-                <div className="av" style={{width:'34px',height:'34px',fontSize:'11px',background:e.color_bg||'#E6F1FB',color:e.color_fg||'#185FA5'}}>{mkIni(e.full_name)}</div>
-                <div style={{flex:1}}>
-                  <div style={{fontSize:'14px',fontWeight:'700'}}>{e.full_name}{e.id===profile.id&&' (moi)'}</div>
-                  <div style={{fontSize:'12px',color:'var(--text2)'}}>{ls.length} jour{ls.length>1?'s':''} pointé{ls.length>1?'s':''}</div>
-                </div>
-                <div style={{fontWeight:'800',color:'var(--green)'}}>{fmtNet(tot)}</div>
-                <i className="ti ti-chevron-right" style={{color:'var(--text3)'}}/>
-              </div>)
-          })}
-        </div>
-      </>)
-    }
-    const ls=monthLogs.filter(l=>l.user_id===selPerson.id)
-    const tot=ls.reduce((a,l)=>a+(l.net_hours||0),0)
-    const secs=sectorTotals(ls)
-    return (<>
-      {nav}
-      <div className="card">
-        <div style={{display:'flex',alignItems:'center',gap:'10px',marginBottom:'10px'}}>
-          <button className="btn btn-s btn-sm" onClick={()=>setSelPerson(null)}><i className="ti ti-arrow-left"/></button>
-          <div style={{flex:1,fontSize:'16px',fontWeight:'800'}}>{selPerson.full_name}</div>
-          <div style={{fontWeight:'800',color:'var(--green)'}}>{fmtNet(tot)}</div>
-        </div>
-        <div className="card-title">Temps par secteur</div>
-        {secs.length===0 && <div style={{fontSize:'13px',color:'var(--text2)'}}>Aucune heure ce mois-ci</div>}
-        {secs.map(([name,h])=>(
-          <div key={name} style={{marginBottom:'8px'}}>
-            <div style={{display:'flex',justifyContent:'space-between',fontSize:'13px',fontWeight:'600'}}><span>{name}</span><span>{fmtNet(h)}</span></div>
-            <div style={{height:'6px',background:'var(--border)',borderRadius:'3px'}}><div style={{height:'6px',borderRadius:'3px',background:'var(--green)',width:(tot?Math.min(100,h/tot*100):0)+'%'}}/></div>
-          </div>))}
-      </div>
-      <div className="card">
-        <div className="card-title" style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
-          <span>Jours pointés</span>
-          <button className="btn btn-s btn-sm" onClick={()=>openAdd(selPerson, month+'-01')}><i className="ti ti-plus"/>Ajouter un jour</button>
-        </div>
-        {ls.filter(l=>l.punched_in).map(l=>(
-          <div key={l.id} style={{display:'flex',alignItems:'center',gap:'10px',padding:'10px 0',borderBottom:'1px solid var(--border)'}}>
-            <div style={{width:'54px',fontSize:'12px',fontWeight:'700',textTransform:'capitalize'}}>{format(parseISO(l.log_date),'EEE d',{locale:fr})}</div>
-            <div style={{flex:1}}>
-              <div style={{fontSize:'13px'}}>{fmtTime(l.punched_in)} → {fmtTime(l.punched_out)} {l.is_modified&&<span className="badge bo" style={{fontSize:'10px'}}>{l.modified_by&&l.modified_by!==l.user_id?'Ajouté/modifié':'Modifié'}</span>}{l.error_24h&&<span className="badge" style={{fontSize:'10px',color:'var(--red)'}}> Erreur</span>}</div>
-              {secLabel(l)}
-              {l.remark&&<div style={{fontSize:'11px',fontStyle:'italic',color:'var(--text2)'}}>{l.remark}</div>}
-            </div>
-            <div style={{fontWeight:'700'}}>{fmtNet(l.net_hours)}</div>
-            <button className="btn btn-s btn-sm" onClick={()=>openEdit(l)}><i className="ti ti-pencil"/></button>
-          </div>))}
-        {shifts.filter(x=>x.user_id===selPerson.id&&x.shift_date.startsWith(month)&&!ls.some(l=>l.log_date===x.shift_date)).sort((a,b)=>a.shift_date<b.shift_date?-1:1).map(x=>(
-          <div key={x.id} style={{display:'flex',alignItems:'center',gap:'10px',padding:'10px 0',borderBottom:'1px dashed var(--border)',background:'#FFFBF0'}}>
-            <div style={{width:'54px',fontSize:'12px',fontWeight:'700',textTransform:'capitalize'}}>{format(parseISO(x.shift_date),'EEE d',{locale:fr})}</div>
-            <div style={{flex:1,fontSize:'13px',color:'var(--orange)'}}>📅 Planifié {x.start_time?.slice(0,5)}{x.end_time&&'–'+x.end_time.slice(0,5)}{x.poste&&' · '+x.poste}<div style={{fontSize:'11px',color:'var(--text2)'}}>Pas encore de pointage</div></div>
-            <button className="btn btn-s btn-sm" onClick={()=>openAdd(selPerson,x.shift_date,x)}><i className="ti ti-plus"/>Heures</button>
-          </div>))}
-        {ls.filter(l=>l.punched_in).length===0 && <div style={{fontSize:'13px',color:'var(--text2)'}}>Aucun pointage ce mois-ci</div>}
-      </div>
-    </>)
-  }
+  const withLog  = new Set(logs.map(l=>l.user_id))
+  const missing  = emps.filter(e=>!withLog.has(e.id))
 
   return (
     <div className="screen">
       <div className="topbar">
         <Link to="/admin" style={{textDecoration:'none',color:'var(--text2)'}}><i className="ti ti-arrow-left" style={{fontSize:'22px'}}/></Link>
         <h1>Corrections d'heures</h1>
-        <div style={{width:'22px'}}/>
       </div>
 
       <div className="content">
-        {/* Onglets */}
+        {/* Toggle mode */}
         <div style={{display:'flex',gap:'8px'}}>
-          <button className={'btn btn-sm '+(view==='day'?'btn-p':'btn-s')} style={{flex:1}} onClick={()=>{setView('day');setSelPerson(null)}}><i className="ti ti-calendar-day"/>Par jour</button>
-          <button className={'btn btn-sm '+(view==='person'?'btn-p':'btn-s')} style={{flex:1}} onClick={()=>setView('person')}><i className="ti ti-users"/>Par personne / mois</button>
+          <span className={`chip ${mode==='day'?'c-on':'c-off'}`} onClick={()=>setMode('day')}>Vue du jour</span>
+          <span className={`chip ${mode==='employee'?'c-on':'c-off'}`} onClick={()=>setMode('employee')}>Par employé</span>
         </div>
-        {view==='person' && personView()}
-        {view==='day' && <>
-        {/* Sélecteur de date */}
-        <div className="card" style={{display:'flex',alignItems:'center',gap:'8px',padding:'10px 12px'}}>
-          <button className="btn btn-s btn-sm" onClick={()=>setDate(format(addDays(parseISO(date),-1),'yyyy-MM-dd'))}><i className="ti ti-chevron-left"/></button>
-          <input className="if" type="date" value={date} onChange={e=>e.target.value&&setDate(e.target.value)} style={{flex:1,textAlign:'center',fontWeight:'700'}}/>
-          <button className="btn btn-s btn-sm" onClick={()=>setDate(format(addDays(parseISO(date),1),'yyyy-MM-dd'))}><i className="ti ti-chevron-right"/></button>
+
+        {mode==='employee' ? (
+          <>
+            {/* Sélecteur employé */}
+            <div className="card">
+              <div className="card-title">Employé</div>
+              <select className="if" value={selEmpId} onChange={e=>setSelEmpId(e.target.value)} style={{cursor:'pointer'}}>
+                <option value="">— Choisir un employé —</option>
+                {emps.map(e=><option key={e.id} value={e.id}>{e.full_name}</option>)}
+              </select>
+            </div>
+
+            {selEmpId && (
+              <>
+                {/* Navigation mois */}
+                <div className="card" style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'10px 14px'}}>
+                  <i className="ti ti-chevron-left" style={{fontSize:'20px',cursor:'pointer',color:'var(--text2)'}} onClick={()=>setEmpMonthCursor(c=>subMonths(c,1))}/>
+                  <span style={{fontSize:'14px',fontWeight:'700'}}>{format(empMonthCursor,'MMMM yyyy',{locale:fr})}</span>
+                  <i className="ti ti-chevron-right" style={{fontSize:'20px',cursor:'pointer',color:'var(--text2)'}} onClick={()=>setEmpMonthCursor(c=>addMonths(c,1))}/>
+                </div>
+
+                {/* Bouton ajouter un jour précis */}
+                <div className="card" style={{display:'flex',gap:'8px',alignItems:'center'}}>
+                  <input type="date" className="if" style={{flex:1}} id="manualDateInput"
+                    max={format(new Date(),'yyyy-MM-dd')}/>
+                  <button className="btn btn-s btn-sm" onClick={()=>{
+                    const val = document.getElementById('manualDateInput').value
+                    if (val) openEditForDate(val)
+                  }}>
+                    <i className="ti ti-plus"/>Saisir
+                  </button>
+                </div>
+
+                {/* Liste des logs du mois pour cet employé */}
+                <div className="card">
+                  <div className="card-title">
+                    Historique — {format(empMonthCursor,'MMMM yyyy',{locale:fr})} ({empLogs.length})
+                  </div>
+                  {empLogs.length===0 && (
+                    <div style={{fontSize:'13px',color:'var(--text3)',padding:'6px 0'}}>Aucun pointage ce mois pour cet employé</div>
+                  )}
+                  {empLogs.map(log => (
+                    <div key={log.id} style={{display:'flex',alignItems:'center',gap:'10px',padding:'10px 0',borderBottom:'1px solid var(--border)'}}>
+                      <div style={{width:'44px',fontSize:'12px',fontWeight:'700',color:'var(--text2)'}}>{format(parseISO(log.log_date),'d MMM',{locale:fr})}</div>
+                      <div style={{flex:1}}>
+                        <div style={{fontSize:'13px',fontWeight:'600'}}>
+                          {fmtTime(log.punched_in)} → {fmtTime(log.punched_out)}
+                          {Number(log.pause_minutes)>0 && ` · pauses ${Math.round(Number(log.pause_minutes))} min`}{log.offline && ' · 📡 hors réseau'}
+                        </div>
+                        {log.remark && <div style={{fontSize:'11px',color:'var(--text3)',fontStyle:'italic',marginTop:'2px'}}>{log.remark}</div>}
+                      </div>
+                      <div style={{textAlign:'right'}}>
+                        <div style={{fontSize:'13px',fontWeight:'700',color:log.error_24h?'var(--red)':'var(--green)'}}>{fmtNet(log.net_hours)}</div>
+                        {log.is_modified && <span className="badge bo" style={{fontSize:'9px'}}>Modifié</span>}
+                      </div>
+                      {company?.sectors_enabled && (
+                        <button className="btn btn-s btn-sm" style={{fontSize:'11px'}} onClick={()=>openSegments(log)} title="Voir les secteurs">
+                          <i className="ti ti-map-pin"/>
+                        </button>
+                      )}
+                      <button className="btn btn-s btn-sm" style={{fontSize:'11px'}} onClick={()=>openEdit(log)}>
+                        <i className="ti ti-pencil"/>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </>
+        ) : (
+          <>
+        {/* Navigation jour */}
+        <div className="card" style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'10px 14px'}}>
+          <i className="ti ti-chevron-left" style={{fontSize:'20px',cursor:'pointer',color:'var(--text2)'}} onClick={()=>setCursor(c=>subDays(c,1))}/>
+          <div style={{fontSize:'14px',fontWeight:'700',textAlign:'center'}}>
+            {isToday(cursor) ? "Aujourd'hui" : format(cursor,'EEEE d MMMM',{locale:fr})}
+            {!isToday(cursor) && <div style={{fontSize:'11px',color:'var(--text3)',fontWeight:'500'}}>{format(cursor,'d MMM yyyy',{locale:fr})}</div>}
+          </div>
+          <i className="ti ti-chevron-right" style={{fontSize:'20px',cursor:'pointer',color:'var(--text2)'}} onClick={()=>setCursor(c=>addDays(c,1))}/>
         </div>
-        {/* ALERTES */}
+        {!isToday(cursor) && (
+          <div style={{textAlign:'center'}}>
+            <span className="chip c-off" style={{fontSize:'12px'}} onClick={()=>setCursor(new Date())}>Revenir à aujourd'hui</span>
+          </div>
+        )}
+
         {errors.length > 0 && (
           <div style={{background:'var(--red-bg)',border:'1px solid var(--red)',borderRadius:'var(--rs)',padding:'10px 14px',display:'flex',alignItems:'center',gap:'8px'}}>
             <i className="ti ti-alert-circle" style={{color:'var(--red)',fontSize:'18px',flexShrink:0}}/>
-            <span style={{fontSize:'13px',color:'#8B1F1F',fontWeight:'600'}}>{errors.length} correction{errors.length>1?'s':''} nécessaire{errors.length>1?'s':''}</span>
+            <span style={{fontSize:'13px',color:'var(--red-ink)',fontWeight:'600'}}>{errors.length} correction{errors.length>1?'s':''} nécessaire{errors.length>1?'s':''}</span>
           </div>
         )}
 
@@ -294,6 +290,25 @@ export default function AdminCorrections() {
           </div>
         )}
 
+        {/* Employés sans aucun pointage ce jour */}
+        {missing.length > 0 && (
+          <div className="card">
+            <div className="card-title" style={{display:'flex',alignItems:'center',gap:'6px'}}>
+              <span style={{width:'8px',height:'8px',borderRadius:'50%',background:'var(--text3)',display:'inline-block'}}/>
+              Sans pointage ({missing.length})
+            </div>
+            {missing.map(emp => (
+              <div key={emp.id} style={{display:'flex',alignItems:'center',gap:'10px',padding:'10px 0',borderBottom:'1px solid var(--border)'}}>
+                <div className="av" style={{width:'34px',height:'34px',fontSize:'11px',background:emp.color_bg||'#E6F1FB',color:emp.color_fg||'#185FA5'}}>{mkIni(emp.full_name)}</div>
+                <div style={{flex:1,fontSize:'14px',fontWeight:'700'}}>{emp.full_name}</div>
+                <button className="btn btn-s btn-sm" onClick={()=>openAddMissing(emp)}>
+                  <i className="ti ti-plus"/>Saisir les heures
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
         {/* Logs normaux */}
         {normal.length > 0 && (
           <div className="card">
@@ -310,9 +325,8 @@ export default function AdminCorrections() {
                     <div style={{fontSize:'14px',fontWeight:'700'}}>{p?.full_name}</div>
                     <div style={{fontSize:'12px',color:'var(--text2)'}}>
                       {fmtTime(log.punched_in)} → {fmtTime(log.punched_out)}
-                      {log.pause_start&&log.pause_end&&` · pause ${fmtTime(log.pause_start)}–${fmtTime(log.pause_end)}`}
+                      {Number(log.pause_minutes)>0 && ` · pauses ${Math.round(Number(log.pause_minutes))} min`}{log.offline && ' · 📡 hors réseau'}
                     </div>
-                    {secLabel(log)}
                   </div>
                   <div style={{textAlign:'right'}}>
                     <div style={{fontSize:'14px',fontWeight:'700',color:'var(--green)'}}>{fmtNet(log.net_hours)}</div>
@@ -336,17 +350,16 @@ export default function AdminCorrections() {
             {modified.map(log => {
               const p = log.profiles
               return (
-                <div key={log.id} style={{display:'flex',alignItems:'center',gap:'10px',padding:'10px 0',borderBottom:'1px solid var(--border)',background:'#FFFBF0',borderRadius:'var(--rs)',padding:'8px 10px',marginBottom:'4px'}}>
+                <div key={log.id} style={{display:'flex',alignItems:'center',gap:'10px',borderBottom:'1px solid var(--border)',background:'var(--orange-bg)',borderRadius:'var(--rs)',padding:'8px 10px',marginBottom:'4px'}}>
                   <div className="av" style={{width:'34px',height:'34px',fontSize:'11px',background:p?.color_bg||'#FAEEDA',color:p?.color_fg||'#7A4500'}}>{mkIni(p?.full_name)}</div>
                   <div style={{flex:1}}>
                     <div style={{fontSize:'14px',fontWeight:'700'}}>{p?.full_name}</div>
                     <div style={{fontSize:'12px',color:'var(--text2)'}}>
                       {fmtTime(log.punched_in)} → {fmtTime(log.punched_out)} · {fmtNet(log.net_hours)}
                     </div>
-                    {secLabel(log)}
-                    {log.remark && <div style={{fontSize:'11px',color:'#7A4500',fontStyle:'italic',marginTop:'2px'}}>{log.remark}</div>}
+                    {log.remark && <div style={{fontSize:'11px',color:'var(--orange-ink)',fontStyle:'italic',marginTop:'2px'}}>{log.remark}</div>}
                   </div>
-                  <button className="btn btn-s btn-sm" onClick={()=>openEdit(log)}><i className="ti ti-pencil"/></button>
+                  <span className="badge bo" style={{fontSize:'10px'}}>Modifié</span>
                 </div>
               )
             })}
@@ -354,43 +367,86 @@ export default function AdminCorrections() {
         )}
 
         {logs.length === 0 && (
-          <div className="card" style={{textAlign:'center',padding:'18px'}}>
-            <div style={{fontSize:'14px',color:'var(--text2)'}}>Aucun pointage ce jour</div>
+          <div className="card" style={{textAlign:'center',padding:'24px'}}>
+            <i className="ti ti-clock-check" style={{fontSize:'32px',color:'var(--text3)',display:'block',marginBottom:'8px'}}/>
+            <div style={{fontSize:'14px',color:'var(--text2)'}}>Aucun pointage aujourd'hui</div>
           </div>
         )}
-
-        {/* Sans pointage : ajout manuel */}
-        {missing.length > 0 && (
-          <div className="card">
-            <div className="card-title">Sans pointage ({missing.length}) — ajouter des heures</div>
-            {missing.map(e=>(
-              <div key={e.id} style={{display:'flex',alignItems:'center',gap:'10px',padding:'8px 0',borderBottom:'1px solid var(--border)'}}>
-                <div className="av" style={{width:'34px',height:'34px',fontSize:'11px',background:e.color_bg||'#E6F1FB',color:e.color_fg||'#185FA5'}}>{mkIni(e.full_name)}</div>
-                {(()=>{ const sh=shifts.find(x=>x.user_id===e.id&&x.shift_date===date); return (
-                <div style={{flex:1}}>
-                  <div style={{fontSize:'14px',fontWeight:'700'}}>{e.full_name}{e.id===profile.id&&' (moi)'}</div>
-                  {sh && <div style={{fontSize:'12px',color:'var(--orange)'}}>📅 Prévu {sh.start_time?.slice(0,5)}{sh.end_time&&'–'+sh.end_time.slice(0,5)}{sh.poste&&' · '+sh.poste}</div>}
-                </div>)})()}
-                <button className="btn btn-s btn-sm" onClick={()=>openAdd(e,date,shifts.find(x=>x.user_id===e.id&&x.shift_date===date))}><i className="ti ti-plus"/>Ajouter</button>
-              </div>
-            ))}
-          </div>
+          </>
         )}
-        </>}
       </div>
 
-      {/* MODAL CORRECTION */}
-      {(editLog||addFor) && (
-        <div className="modal-bg" onClick={()=>{setEditLog(null);setAddFor(null)}}>
+      {/* MODAL DÉTAIL SECTEURS */}
+      {segModal && (
+        <div className="modal-bg" onClick={()=>setSegModal(null)}>
           <div className="ms" onClick={e=>e.stopPropagation()}>
-            <div className="mh"/>
+            <div className="mh"/><SheetClose/>
             <div style={{fontSize:'18px',fontWeight:'800',marginBottom:'4px'}}>
-              {editLog ? 'Corriger' : 'Ajouter des heures'} — {editLog ? editLog.profiles?.full_name : addFor.full_name}
+              Secteurs — {segModal.log.profiles?.full_name}
             </div>
             <div style={{fontSize:'13px',color:'var(--text2)',marginBottom:'16px'}}>
-              {format(parseISO(editLog?.log_date||addDate),'EEEE d MMMM yyyy',{locale:fr})}
+              {format(parseISO(segModal.log.log_date),'EEEE d MMMM yyyy',{locale:fr})}
             </div>
-            {!editLog && <div className="iw" style={{marginBottom:'10px'}}><div className="il">Date</div><input className="if" type="date" value={addDate} onChange={e=>e.target.value&&setAddDate(e.target.value)}/></div>}
+
+            {segModal.segments.length === 0 && (
+              <div style={{fontSize:'13px',color:'var(--text3)',padding:'10px 0'}}>Aucun secteur enregistré pour ce jour.</div>
+            )}
+
+            {segModal.segments.map(seg => {
+              const dur = seg.ended_at
+                ? new Date(seg.ended_at).getTime() - new Date(seg.started_at).getTime()
+                : 0
+              return (
+                <div key={seg.id} style={{display:'flex',alignItems:'center',gap:'10px',padding:'8px 0',borderBottom:'1px solid var(--border)'}}>
+                  <i className="ti ti-map-pin" style={{fontSize:'16px',color:'var(--blue)',flexShrink:0}}/>
+                  <div style={{flex:1}}>
+                    <div style={{fontSize:'13px',fontWeight:'700'}}>{seg.sector}</div>
+                    <div style={{fontSize:'11px',color:'var(--text3)'}}>
+                      {format(parseISO(seg.started_at),'HH:mm')} → {seg.ended_at?format(parseISO(seg.ended_at),'HH:mm'):'en cours'}
+                    </div>
+                  </div>
+                  <div style={{fontSize:'12px',fontWeight:'700',color:'var(--text2)'}}>{fmtNet(dur/3600000)}</div>
+                </div>
+              )
+            })}
+
+            {/* Total par secteur — pratique pour la facturation */}
+            {segModal.segments.length > 0 && (() => {
+              const totals = {}
+              segModal.segments.forEach(seg => {
+                if (!seg.ended_at) return
+                const dur = new Date(seg.ended_at).getTime() - new Date(seg.started_at).getTime()
+                totals[seg.sector] = (totals[seg.sector]||0) + dur
+              })
+              return (
+                <div style={{marginTop:'12px',background:'var(--bg)',borderRadius:'var(--rs)',padding:'10px 14px'}}>
+                  <div style={{fontSize:'12px',fontWeight:'700',color:'var(--text2)',marginBottom:'6px'}}>Total par secteur</div>
+                  {Object.entries(totals).map(([sector,ms]) => (
+                    <div key={sector} style={{display:'flex',justifyContent:'space-between',fontSize:'13px',padding:'3px 0'}}>
+                      <span>{sector}</span>
+                      <strong>{fmtNet(ms/3600000)}</strong>
+                    </div>
+                  ))}
+                </div>
+              )
+            })()}
+
+            <button className="btn btn-s" style={{marginTop:'16px'}} onClick={()=>setSegModal(null)}>Fermer</button>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL CORRECTION */}
+      {editLog && (
+        <div className="modal-bg" onClick={()=>setEditLog(null)}>
+          <div className="ms" onClick={e=>e.stopPropagation()}>
+            <div className="mh"/><SheetClose/>
+            <div style={{fontSize:'18px',fontWeight:'800',marginBottom:'4px'}}>
+              Corriger — {editLog.profiles?.full_name}
+            </div>
+            <div style={{fontSize:'13px',color:'var(--text2)',marginBottom:'16px'}}>
+              {format(parseISO(editLog.log_date),'EEEE d MMMM yyyy',{locale:fr})}
+            </div>
             <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px',marginBottom:'10px'}}>
               <div className="iw">
                 <div className="il">Arrivée</div>
@@ -400,53 +456,38 @@ export default function AdminCorrections() {
                 <div className="il">Départ</div>
                 <input className="if" type="time" value={form.punched_out} onChange={e=>setForm(f=>({...f,punched_out:e.target.value}))} style={{fontSize:'18px',fontWeight:'700',textAlign:'center'}}/>
               </div>
-              <div className="iw">
-                <div className="il">Début pause</div>
-                <input className="if" type="time" value={form.pause_start} onChange={e=>setForm(f=>({...f,pause_start:e.target.value}))}/>
-              </div>
-              <div className="iw">
-                <div className="il">Fin pause</div>
-                <input className="if" type="time" value={form.pause_end} onChange={e=>setForm(f=>({...f,pause_end:e.target.value}))}/>
+              <div className="iw" style={{gridColumn:'1 / -1'}}>
+                <div className="il">Pauses (total en minutes)</div>
+                <input className="if" inputMode="numeric" value={form.pause_minutes} onChange={e=>setForm(f=>({...f,pause_minutes:e.target.value.replace(/[^0-9.,]/g,'')}))} placeholder="Ex: 45"/>
               </div>
             </div>
-            {(()=>{ const net=computeNet(); if(net==null) return null
+            {editPauses.length > 0 && (
+              <div style={{fontSize:'12px',color:'var(--text2)',marginBottom:'10px',lineHeight:'1.6'}}>
+                Pauses enregistrées : {editPauses.map(p => `${format(parseISO(p.started_at),'HH:mm')}–${p.ended_at ? format(parseISO(p.ended_at),'HH:mm') : '…'}${p.kind==='coupure' ? ' (coupure)' : ''}`).join(', ')}
+              </div>
+            )}
+            {/* Aperçu calcul */}
+            {form.punched_in && form.punched_out && (() => {
+              const pi = new Date(`2000-01-01T${form.punched_in}`)
+              const po = new Date(`2000-01-01T${form.punched_out}`)
+              let brut = (po-pi)/3600000
+              if (brut <= 0) brut += 24   // service de nuit
+              const pause = (Number(String(form.pause_minutes).replace(',', '.')) || 0) / 60
+              const net = Math.max(0, brut-pause)
               const ih=Math.floor(net); const im=Math.round((net-ih)*60)
               return (
                 <div style={{background:'var(--green-bg)',borderRadius:'var(--rs)',padding:'10px 14px',display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'10px'}}>
-                  <span style={{fontSize:'13px',color:'#0A5E45',fontWeight:'600'}}>Heures nettes calculées</span>
+                  <span style={{fontSize:'13px',color:'var(--green-ink)',fontWeight:'600'}}>Heures nettes calculées</span>
                   <span style={{fontSize:'18px',fontWeight:'800',color:'var(--green)'}}>{ih}h{String(im).padStart(2,'0')}</span>
-                </div>)})()}
-            <div className="iw" style={{marginBottom:'10px'}}>
-              <div className="il">Secteur travaillé (statistiques)</div>
-              <select className="if" value={form.sector} disabled={split} onChange={e=>setForm(f=>({...f,sector:e.target.value}))} style={{cursor:'pointer'}}>
-                <option value="">— Non renseigné</option>
-                {postes.map(p=><option key={p.id} value={p.name}>{p.name}</option>)}
-              </select>
-              <label style={{display:'flex',alignItems:'center',gap:'6px',fontSize:'12px',marginTop:'6px',color:'var(--text2)'}}>
-                <input type="checkbox" checked={split} onChange={e=>{setSplit(e.target.checked); if(e.target.checked&&splitRows.length===0) setSplitRows([{name:form.sector||postes[0]?.name||'',hours:''},{name:'',hours:''}])}}/>
-                Répartir sur plusieurs secteurs
-              </label>
-              {split && (
-                <div style={{marginTop:'8px',display:'flex',flexDirection:'column',gap:'6px'}}>
-                  {splitRows.map((r,i)=>(
-                    <div key={i} style={{display:'flex',gap:'6px'}}>
-                      <select className="if" style={{flex:2}} value={r.name} onChange={e=>setSplitRows(rs=>rs.map((x,j)=>j===i?{...x,name:e.target.value}:x))}>
-                        <option value="">— Secteur</option>
-                        {postes.map(p=><option key={p.id} value={p.name}>{p.name}</option>)}
-                      </select>
-                      <input className="if" style={{flex:1}} inputMode="decimal" placeholder="h (ex 3.5)" value={r.hours} onChange={e=>setSplitRows(rs=>rs.map((x,j)=>j===i?{...x,hours:e.target.value}:x))}/>
-                    </div>
-                  ))}
-                  <button className="btn btn-s btn-sm" onClick={()=>setSplitRows(rs=>[...rs,{name:'',hours:''}])}><i className="ti ti-plus"/>Ligne</button>
                 </div>
-              )}
-            </div>
+              )
+            })()}
             <div className="iw" style={{marginBottom:'16px'}}>
               <div className="il">Remarque (visible dans l'export)</div>
               <textarea className="if" rows="2" value={form.remark} onChange={e=>setForm(f=>({...f,remark:e.target.value}))} placeholder="Ex: oubli de dépointage, maladie…"/>
             </div>
-            <button className="btn btn-p" onClick={saveCorrection}><i className="ti ti-check"/>{editLog?'Enregistrer la correction':'Ajouter les heures'}</button>
-            <button className="btn btn-s" style={{marginTop:'8px'}} onClick={()=>{setEditLog(null);setAddFor(null)}}>Annuler</button>
+            <button className="btn btn-p" onClick={saveCorrection}><i className="ti ti-check"/>Enregistrer la correction</button>
+            <button className="btn btn-s" style={{marginTop:'8px'}} onClick={()=>setEditLog(null)}>Annuler</button>
           </div>
         </div>
       )}
