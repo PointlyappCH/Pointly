@@ -20,6 +20,9 @@ export default function AdminCorrections() {
   const [empMonthCursor, setEmpMonthCursor] = useState(new Date())
   const [empLogs, setEmpLogs] = useState([])
   const [segModal, setSegModal] = useState(null) // { log, segments }
+  const [sectorList, setSectorList] = useState([])  // secteurs de l'entreprise
+  const [editSegs, setEditSegs] = useState([])      // secteurs du pointage en cours de correction
+  const [segForm, setSegForm] = useState(null)      // { id?, sector, start, end }
 
   const dateKey = format(cursor,'yyyy-MM-dd')
 
@@ -34,12 +37,18 @@ export default function AdminCorrections() {
       .eq('log_date', dateKey)
       .order('created_at')
     const { data: e } = await supabase.rpc('profiles_full')
-      .eq('company_id', company.id).eq('role','employee').order('full_name')
+      .eq('company_id', company.id).in('role',['employee','moderator','admin']).order('full_name')
     setLogs(l||[])
     setEmps(e||[])
   }
 
   useEffect(() => { load() }, [company, dateKey])
+
+  useEffect(() => {
+    if (!company?.sectors_enabled) { setSectorList([]); return }
+    supabase.from('sectors').select('name,is_active').eq('company_id', company.id).order('name')
+      .then(({ data }) => setSectorList((data||[]).filter(z=>z.is_active!==false).map(z=>z.name)))
+  }, [company])
 
   async function loadEmployeeLogs() {
     if (!company || !selEmpId) { setEmpLogs([]); return }
@@ -60,6 +69,36 @@ export default function AdminCorrections() {
     const { data } = await supabase.from('shift_segments')
       .select('*').eq('time_log_id', log.id).order('started_at')
     setSegModal({ log, segments: data||[] })
+    setSegForm(null)
+  }
+
+  const hhmm = ts => ts ? format(parseISO(ts),'HH:mm') : ''
+  function segISO(timeStr, baseDate, after) {
+    const [h,m] = timeStr.split(':')
+    const d = new Date(baseDate+'T00:00:00'); d.setHours(parseInt(h), parseInt(m), 0, 0)
+    if (after && d <= after) d.setDate(d.getDate()+1)
+    return d
+  }
+
+  async function saveSeg() {
+    const { log } = segModal
+    if (!segForm.sector) { showToast('Choisis un secteur'); return }
+    if (!segForm.start) { showToast('Heure de début requise'); return }
+    const st = segISO(segForm.start, log.log_date)
+    const en = segForm.end ? segISO(segForm.end, log.log_date, st) : null
+    const row = { sector: segForm.sector, started_at: st.toISOString(), ended_at: en?en.toISOString():null }
+    const { error } = segForm.id
+      ? await supabase.from('shift_segments').update(row).eq('id', segForm.id)
+      : await supabase.from('shift_segments').insert({ ...row, time_log_id: log.id, company_id: company.id, user_id: log.user_id })
+    if (error) { showToast('Erreur : '+error.message); return }
+    showToast('Secteur enregistré ✅'); openSegments(log)
+  }
+
+  async function deleteSeg(id) {
+    if (!window.confirm('Supprimer ce secteur ?')) return
+    const { error } = await supabase.from('shift_segments').delete().eq('id', id)
+    if (error) { showToast('Erreur : '+error.message); return }
+    openSegments(segModal.log)
   }
 
   // Ouvre l'édition pour un jour donné (existant ou non) depuis la vue par employé
@@ -68,7 +107,7 @@ export default function AdminCorrections() {
     const existing = empLogs.find(l=>l.log_date===dateStr)
     if (existing) { openEdit(existing); return }
     setEditLog({ id: null, log_date: dateStr, user_id: selEmpId, profiles: emp })
-    setForm({ punched_in:'', punched_out:'', pause_minutes:'', remark:'' }); setEditPauses([])
+    setForm({ punched_in:'', punched_out:'', pause_minutes:'', remark:'', sector:'' }); setEditPauses([]); setEditSegs([])
   }
 
   function openEdit(log) {
@@ -87,12 +126,17 @@ export default function AdminCorrections() {
     setEditPauses([])
     supabase.from('time_pauses').select('*').eq('time_log_id', log.id).order('started_at')
       .then(({ data }) => setEditPauses(data || []))
+    setEditSegs([]); setForm(f=>({...f, sector:''}))
+    if (company?.sectors_enabled) {
+      supabase.from('shift_segments').select('*').eq('time_log_id', log.id).order('started_at')
+        .then(({ data }) => { setEditSegs(data||[]); setForm(f=>({...f, sector:(data&&data.length===1)?data[0].sector:''})) })
+    }
   }
 
   // Ouvre l'édition pour un employé qui n'a AUCUN pointage ce jour-là (oubli total)
   function openAddMissing(emp) {
     setEditLog({ id: null, log_date: dateKey, user_id: emp.id, profiles: emp })
-    setForm({ punched_in:'', punched_out:'', pause_minutes:'', remark:'' }); setEditPauses([])
+    setForm({ punched_in:'', punched_out:'', pause_minutes:'', remark:'', sector:'' }); setEditPauses([]); setEditSegs([])
   }
 
   function toISO(timeStr, baseDate) {
@@ -131,16 +175,33 @@ export default function AdminCorrections() {
       error_24h:   false,
     }
 
-    const { error } = editLog.id
-      ? await supabase.from('time_logs').update(payload).eq('id', editLog.id)
-      : await supabase.from('time_logs').insert({
+    let logId = editLog.id
+    let error
+    if (logId) {
+      ;({ error } = await supabase.from('time_logs').update(payload).eq('id', logId))
+    } else {
+      const r = await supabase.from('time_logs').insert({
           ...payload,
           user_id: editLog.user_id,
           company_id: company.id,
           log_date: editLog.log_date,
-        })
+        }).select('id').single()
+      error = r.error; logId = r.data?.id
+    }
 
     if (error) { showToast('Erreur : '+error.message); return }
+
+    // Secteur choisi : 0 secteur → on le crée sur toute la journée ; 1 secteur → on l'ajuste
+    if (company?.sectors_enabled && form.sector && logId && pi) {
+      const row = { sector: form.sector, started_at: pi, ended_at: po }
+      let e2
+      if (editSegs.length === 0) {
+        ;({ error: e2 } = await supabase.from('shift_segments').insert({ ...row, time_log_id: logId, company_id: company.id, user_id: editLog.user_id }))
+      } else if (editSegs.length === 1) {
+        ;({ error: e2 } = await supabase.from('shift_segments').update(row).eq('id', editSegs[0].id))
+      }
+      if (e2) { showToast('Heures enregistrées, mais secteur : '+e2.message); setEditLog(null); load(); return }
+    }
     setEditLog(null)
     load()
     if (mode==='employee') loadEmployeeLogs()
@@ -281,6 +342,7 @@ export default function AdminCorrections() {
                       {log.error_24h ? '⚠️ Oubli de dépointage (>24h)' : `Pointé ${fmtTime(log.punched_in)} · dépointage manquant`}
                     </div>
                   </div>
+                  {company?.sectors_enabled && <button className="btn btn-s btn-sm" style={{marginRight:'6px'}} onClick={()=>openSegments(log)} title="Secteurs"><i className="ti ti-map-pin"/></button>}
                   <button className="btn btn-r btn-sm" onClick={()=>openEdit(log)}>
                     <i className="ti ti-pencil"/>Corriger
                   </button>
@@ -330,6 +392,7 @@ export default function AdminCorrections() {
                   </div>
                   <div style={{textAlign:'right'}}>
                     <div style={{fontSize:'14px',fontWeight:'700',color:'var(--green)'}}>{fmtNet(log.net_hours)}</div>
+                    {company?.sectors_enabled && <button className="btn btn-s btn-sm" style={{marginTop:'4px',marginRight:'4px',fontSize:'11px'}} onClick={()=>openSegments(log)} title="Secteurs"><i className="ti ti-map-pin"/></button>}
                     <button className="btn btn-s btn-sm" style={{marginTop:'4px',fontSize:'11px'}} onClick={()=>openEdit(log)}>
                       <i className="ti ti-pencil"/>
                     </button>
@@ -360,6 +423,8 @@ export default function AdminCorrections() {
                     {log.remark && <div style={{fontSize:'11px',color:'var(--orange-ink)',fontStyle:'italic',marginTop:'2px'}}>{log.remark}</div>}
                   </div>
                   <span className="badge bo" style={{fontSize:'10px'}}>Modifié</span>
+                  {company?.sectors_enabled && <button className="btn btn-s btn-sm" onClick={()=>openSegments(log)} title="Secteurs"><i className="ti ti-map-pin"/></button>}
+                  <button className="btn btn-s btn-sm" onClick={()=>openEdit(log)}><i className="ti ti-pencil"/></button>
                 </div>
               )
             })}
@@ -406,9 +471,33 @@ export default function AdminCorrections() {
                     </div>
                   </div>
                   <div style={{fontSize:'12px',fontWeight:'700',color:'var(--text2)'}}>{fmtNet(dur/3600000)}</div>
+                  <button className="btn btn-s btn-sm" onClick={()=>setSegForm({id:seg.id,sector:seg.sector,start:hhmm(seg.started_at),end:hhmm(seg.ended_at)})}><i className="ti ti-pencil"/></button>
+                  <button className="btn btn-s btn-sm" style={{color:'var(--red)'}} onClick={()=>deleteSeg(seg.id)}><i className="ti ti-trash"/></button>
                 </div>
               )
             })}
+
+            {segForm ? (
+              <div style={{marginTop:'12px',padding:'12px',border:'1px solid var(--border)',borderRadius:'var(--rs)'}}>
+                <div className="iw" style={{marginBottom:'8px'}}>
+                  <div className="il">Secteur</div>
+                  <select className="if" value={segForm.sector} onChange={e=>setSegForm(f=>({...f,sector:e.target.value}))} style={{cursor:'pointer'}}>
+                    <option value="">— Choisir —</option>
+                    {[...new Set([...(segForm.sector&&!sectorList.includes(segForm.sector)?[segForm.sector]:[]),...sectorList])].map(n=><option key={n} value={n}>{n}</option>)}
+                  </select>
+                </div>
+                <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginBottom:'10px'}}>
+                  <div className="iw"><div className="il">De</div><input className="if" type="time" value={segForm.start} onChange={e=>setSegForm(f=>({...f,start:e.target.value}))}/></div>
+                  <div className="iw"><div className="il">À</div><input className="if" type="time" value={segForm.end} onChange={e=>setSegForm(f=>({...f,end:e.target.value}))}/></div>
+                </div>
+                <button className="btn btn-p btn-sm" onClick={saveSeg}><i className="ti ti-check"/>Enregistrer</button>
+                <button className="btn btn-s btn-sm" style={{marginLeft:'8px'}} onClick={()=>setSegForm(null)}>Annuler</button>
+              </div>
+            ) : (
+              <button className="btn btn-s btn-sm" style={{marginTop:'12px'}} onClick={()=>setSegForm({sector:'',start:hhmm(segModal.log.punched_in),end:hhmm(segModal.log.punched_out)})}>
+                <i className="ti ti-plus"/>Ajouter un secteur
+              </button>
+            )}
 
             {/* Total par secteur — pratique pour la facturation */}
             {segModal.segments.length > 0 && (() => {
@@ -482,6 +571,19 @@ export default function AdminCorrections() {
                 </div>
               )
             })()}
+            {company?.sectors_enabled && (
+              <div className="iw" style={{marginBottom:'10px'}}>
+                <div className="il">Secteur travaillé (statistiques)</div>
+                {editSegs.length > 1 ? (
+                  <div style={{fontSize:'12px',color:'var(--text2)'}}>Plusieurs secteurs ce jour-là ({editSegs.map(g=>g.sector).join(', ')}). Modifie-les avec le bouton <i className="ti ti-map-pin"/> de la liste.</div>
+                ) : (
+                  <select className="if" value={form.sector||''} onChange={e=>setForm(f=>({...f,sector:e.target.value}))} style={{cursor:'pointer'}}>
+                    <option value="">— Non renseigné</option>
+                    {[...new Set([...(form.sector&&!sectorList.includes(form.sector)?[form.sector]:[]),...sectorList])].map(n=><option key={n} value={n}>{n}</option>)}
+                  </select>
+                )}
+              </div>
+            )}
             <div className="iw" style={{marginBottom:'16px'}}>
               <div className="il">Remarque (visible dans l'export)</div>
               <textarea className="if" rows="2" value={form.remark} onChange={e=>setForm(f=>({...f,remark:e.target.value}))} placeholder="Ex: oubli de dépointage, maladie…"/>
