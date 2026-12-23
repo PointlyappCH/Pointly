@@ -83,15 +83,42 @@ export default function AdminCorrections() {
   async function saveSeg() {
     const { log } = segModal
     if (!segForm.sector) { showToast('Choisis un secteur'); return }
-    if (!segForm.start) { showToast('Heure de début requise'); return }
+    if (!segForm.start || !segForm.end) { showToast('Heures de début et de fin requises'); return }
     const st = segISO(segForm.start, log.log_date)
-    const en = segForm.end ? segISO(segForm.end, log.log_date, st) : null
-    const row = { sector: segForm.sector, started_at: st.toISOString(), ended_at: en?en.toISOString():null }
+    const en = segISO(segForm.end, log.log_date, st)
+    const row = { sector: segForm.sector, started_at: st.toISOString(), ended_at: en.toISOString() }
+
+    // 1) Les autres secteurs qui chevauchent la plage sont raccourcis / coupés,
+    //    pour que les mêmes heures ne soient jamais comptées deux fois dans les statistiques.
+    let adjusted = 0
+    for (const o of segModal.segments) {
+      if (o.id === segForm.id) continue
+      const oEnd = o.ended_at || log.punched_out
+      if (!oEnd) continue
+      const os = new Date(o.started_at), oe = new Date(oEnd)
+      if (oe <= st || os >= en) continue                 // pas de chevauchement
+      adjusted++
+      if (os >= st && oe <= en) {                         // entièrement recouvert → supprimé
+        await supabase.from('shift_segments').delete().eq('id', o.id)
+      } else if (os < st && oe > en) {                    // la plage est au milieu → on coupe en deux
+        await supabase.from('shift_segments').update({ ended_at: st.toISOString() }).eq('id', o.id)
+        await supabase.from('shift_segments').insert({
+          time_log_id: log.id, company_id: company.id, user_id: log.user_id,
+          sector: o.sector, started_at: en.toISOString(), ended_at: oe.toISOString() })
+      } else if (os < st) {                               // chevauche par la fin
+        await supabase.from('shift_segments').update({ ended_at: st.toISOString() }).eq('id', o.id)
+      } else {                                            // chevauche par le début
+        await supabase.from('shift_segments').update({ started_at: en.toISOString() }).eq('id', o.id)
+      }
+    }
+
+    // 2) Enregistrement du secteur
     const { error } = segForm.id
       ? await supabase.from('shift_segments').update(row).eq('id', segForm.id)
       : await supabase.from('shift_segments').insert({ ...row, time_log_id: log.id, company_id: company.id, user_id: log.user_id })
     if (error) { showToast('Erreur : '+error.message); return }
-    showToast('Secteur enregistré ✅'); openSegments(log)
+    showToast(adjusted ? `Secteur validé ✅ (${adjusted} autre${adjusted>1?'s':''} secteur${adjusted>1?'s':''} ajusté${adjusted>1?'s':''})` : 'Secteur validé ✅')
+    openSegments(log)
   }
 
   async function deleteSeg(id) {
@@ -490,14 +517,26 @@ export default function AdminCorrections() {
                   <div className="iw"><div className="il">De</div><input className="if" type="time" value={segForm.start} onChange={e=>setSegForm(f=>({...f,start:e.target.value}))}/></div>
                   <div className="iw"><div className="il">À</div><input className="if" type="time" value={segForm.end} onChange={e=>setSegForm(f=>({...f,end:e.target.value}))}/></div>
                 </div>
-                <button className="btn btn-p btn-sm" onClick={saveSeg}><i className="ti ti-check"/>Enregistrer</button>
+                <button className="btn btn-p btn-sm" onClick={saveSeg}><i className="ti ti-check"/>Valider</button>
                 <button className="btn btn-s btn-sm" style={{marginLeft:'8px'}} onClick={()=>setSegForm(null)}>Annuler</button>
               </div>
             ) : (
-              <button className="btn btn-s btn-sm" style={{marginTop:'12px'}} onClick={()=>setSegForm({sector:'',start:hhmm(segModal.log.punched_in),end:hhmm(segModal.log.punched_out)})}>
+              <button className="btn btn-s btn-sm" style={{marginTop:'12px'}} onClick={()=>setSegForm({sector:'',start:hhmm(segModal.log.punched_in),end:hhmm(segModal.log.punched_out)||''})}>
                 <i className="ti ti-plus"/>Ajouter un secteur
               </button>
             )}
+
+            {/* Contrôle : secteurs vs heures pointées */}
+            {(() => {
+              const sec = segModal.segments.filter(g=>g.ended_at).reduce((a,g)=>a+(new Date(g.ended_at)-new Date(g.started_at)),0)/3600000
+              const net = Number(segModal.log.net_hours)||0
+              const gap = net - sec
+              if (!segModal.log.punched_out || Math.abs(gap) < 0.05) return null
+              return (
+                <div style={{marginTop:'12px',background:'var(--orange-bg,#FAEEDA)',borderRadius:'var(--rs)',padding:'8px 12px',fontSize:'12px',color:'var(--orange,#7A4500)'}}>
+                  Heures pointées {fmtNet(net)} · secteurs {fmtNet(sec)} — {gap>0?`il reste ${fmtNet(gap)} sans secteur`:`les secteurs dépassent de ${fmtNet(-gap)}`}
+                </div>)
+            })()}
 
             {/* Total par secteur — pratique pour la facturation */}
             {segModal.segments.length > 0 && (() => {
