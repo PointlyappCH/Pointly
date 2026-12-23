@@ -5,6 +5,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
 import { format, parseISO, addDays, subDays, isToday, startOfMonth, endOfMonth, addMonths, subMonths } from 'date-fns'
 import { fr } from 'date-fns/locale'
+import { mkIni, fmtTime, fmtHours as fmtNet } from '../../lib/format'
 
 export default function AdminCorrections() {
   const { profile, company } = useAuth()
@@ -234,10 +235,6 @@ export default function AdminCorrections() {
     if (mode==='employee') loadEmployeeLogs()
     showToast('Correction enregistrée ✅')
   }
-
-  function mkIni(name=''){ const p=name.trim().split(' '); return((p[0]||'').substring(0,2)+(p[1]||'').substring(0,1)).toUpperCase() }
-  function fmtTime(ts){ if(!ts)return'—'; return format(parseISO(ts),'HH:mm') }
-  function fmtNet(h){ if(!h&&h!==0)return'—'; const ih=Math.floor(h); const im=Math.round((h-ih)*60); return `${ih}h${String(im).padStart(2,'0')}` }
 
   const errors   = logs.filter(l=>l.error_24h || (!l.punched_out && l.punched_in))
   const modified = logs.filter(l=>l.is_modified)

@@ -6,10 +6,11 @@ import { supabase } from '../../lib/supabase'
 import LogoutButton from '../../components/LogoutButton'
 import { requiredPauseMin } from '../../lib/time'
 import {
-  format, startOfMonth, endOfMonth, eachDayOfInterval,
-  parseISO, getDate, differenceInCalendarMonths
+  format, endOfMonth, eachDayOfInterval,
+  parseISO, differenceInCalendarMonths
 } from 'date-fns'
 import { fr } from 'date-fns/locale'
+import { mkIni, fmtTime, fmtHours as fmtH } from '../../lib/format'
 
 const MONTHS = ['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre']
 
@@ -35,9 +36,6 @@ function safeDaysInterval(start, end) {
     return []
   }
 }
-
-function fmtH(h){ if(!h&&h!==0)return'—'; const ih=Math.floor(h); const im=Math.round((h-ih)*60); return `${ih}h${String(im).padStart(2,'0')}` }
-function fmtTime(ts){ if(!ts)return'—'; return format(parseISO(ts),'HH:mm') }
 
 export default function AdminExport() {
   const { profile, company, isFiduciary, signOut } = useAuth()
@@ -489,8 +487,6 @@ export default function AdminExport() {
     applyPlugin(jsPDF)
     return jsPDF
   }
-
-  function mkIni(name=''){ const p=name.trim().split(' '); return((p[0]||'').substring(0,2)+(p[1]||'').substring(0,1)).toUpperCase() }
 
   const summaries = emps.map(emp => {
     const total = allLogs.filter(l=>l.user_id===emp.id).reduce((a,l)=>a+(l.net_hours||0),0)

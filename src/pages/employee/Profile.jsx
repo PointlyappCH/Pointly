@@ -7,6 +7,7 @@ import { dueOf, vacRightOf, vacLeftOf } from '../../lib/contract'
 import { supabase } from '../../lib/supabase'
 import { format, eachDayOfInterval, startOfMonth, endOfMonth, parseISO } from 'date-fns'
 import { fr } from 'date-fns/locale'
+import { fmtHours as fmtH } from '../../lib/format'
 
 function getCyclePeriod(cycle) {
   const now = new Date()
@@ -21,8 +22,6 @@ function getCyclePeriod(cycle) {
   return { start: new Date(yr,m-1,day), end: new Date(yr,m,day-1),
     label:`${String(day).padStart(2,'0')}/${String(m===0?12:m).padStart(2,'0')} → ${String(day-1).padStart(2,'0')}/${String(m+1).padStart(2,'0')} ${yr}` }
 }
-
-function fmtH(h){ if(!h&&h!==0)return'—'; const ih=Math.floor(h); const im=Math.round((h-ih)*60); return `${ih}h${String(im).padStart(2,'0')}` }
 
 const COLOR_PAIRS = [
   { bg:'#E6F1FB', fg:'#185FA5', label:'Bleu' },

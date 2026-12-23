@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { dueOf, vacLeftOf } from '../../lib/contract'
 import { supabase } from '../../lib/supabase'
+import { mkIni } from '../../lib/format'
 
 export default function AdminTeam() {
   const { company, addEmployee, updateEmployee, isAdmin } = useAuth()
@@ -33,7 +34,6 @@ export default function AdminTeam() {
 
   function showToast(msg){ setToast(msg); setTimeout(()=>setToast(''),2800) }
   function set(k){ return e => setForm(f=>({...f,[k]:e.target.value})) }
-  function mkIni(n=''){ const p=n.trim().split(' '); return((p[0]||'').substring(0,2)+(p[1]||'').substring(0,1)).toUpperCase() }
   function cycleLbl(c){ return({'1-1':'1er→1er','25-25':'25→25','15-15':'15→15','20-20':'20→20','10-10':'10→10'}[c]||'1er→1er') }
 
   async function loadAll() {

@@ -3,8 +3,9 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
 import { workedMsOf, isPausedLog } from '../../lib/time'
-import { format, parseISO } from 'date-fns'
+import { format } from 'date-fns'
 import { fr } from 'date-fns/locale'
+import { mkIni, fmtTime } from '../../lib/format'
 
 export default function AdminToday() {
   const { company } = useAuth()
@@ -33,8 +34,6 @@ export default function AdminToday() {
     setRegenerating(false)
   }
 
-  function mkIni(n=''){ const p=n.trim().split(' '); return((p[0]||'').substring(0,2)+(p[1]||'').substring(0,1)).toUpperCase() }
-  function fmtTime(ts){ if(!ts)return'—'; return format(parseISO(ts),'HH:mm') }
   function fmtH(ms){ const h=Math.floor(ms/3600000); const m=Math.floor((ms%3600000)/60000); return `${h}h${String(m).padStart(2,'0')}` }
 
   async function load() {

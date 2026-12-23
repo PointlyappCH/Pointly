@@ -5,13 +5,13 @@ import { fr } from 'date-fns/locale'
 import { useAuth } from '../hooks/useAuth'
 import { supabase } from '../lib/supabase'
 import SheetClose from './SheetClose'
+import { mkIni } from '../lib/format'
 
 // Écran de chat partagé par l'admin et les employés.
 // • Canaux : créés par l'admin, ouverts à toute l'équipe ou à certaines personnes
 // • Privés : conversations à deux, lisibles uniquement par ces deux personnes
 //   (la base de données refuse à toute autre personne, admin compris)
 
-function mkIni(name = '') { const p = name.trim().split(' '); return ((p[0] || '').substring(0, 2) + (p[1] || '').substring(0, 1)).toUpperCase() }
 function when(d) {
   const x = new Date(d)
   if (isToday(x)) return format(x, 'HH:mm')

@@ -5,6 +5,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
 import { format, parseISO } from 'date-fns'
 import { fr } from 'date-fns/locale'
+import { mkIni } from '../../lib/format'
 
 export default function EmpExchanges() {
   const { profile, company } = useAuth()
@@ -17,7 +18,6 @@ export default function EmpExchanges() {
   const [form, setForm] = useState({ myShiftId:'', targetId:'', message:'' })
 
   function showToast(msg){ setToast(msg); setTimeout(()=>setToast(''),2800) }
-  function mkIni(n=''){ const p=n.trim().split(' '); return((p[0]||'').substring(0,2)+(p[1]||'').substring(0,1)).toUpperCase() }
   function fmtDate(d){ try{ return format(parseISO(d),'EEE d MMM',{locale:fr}) }catch(e){ return d } }
 
   async function load() {

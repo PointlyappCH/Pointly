@@ -46,8 +46,6 @@ export default function EmpHome() {
   const firstName = profile?.full_name?.split(' ')[0] || ''
 
   function showToast(msg){ setToast(msg); setTimeout(()=>setToast(''),3200) }
-  function mkIni(n=''){ const p=n.trim().split(' '); return((p[0]||'').substring(0,2)+(p[1]||'').substring(0,1)).toUpperCase() }
-
   // Message clair selon le type d'erreur — distingue une vraie coupure réseau
   // d'une erreur serveur, pour que la personne sache si réessayer suffit.
   function networkErrorMessage(err) {

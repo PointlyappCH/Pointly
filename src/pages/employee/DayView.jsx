@@ -4,6 +4,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
 import { format, parseISO, isToday, addDays, subDays } from 'date-fns'
 import { fr } from 'date-fns/locale'
+import { mkIni } from '../../lib/format'
 
 const HOUR_START = 6
 const HOUR_END   = 23
@@ -23,7 +24,6 @@ export default function EmpDayView() {
   const [note,    setNote]    = useState(null)
   const [now,     setNow]     = useState(new Date())
 
-  function mkIni(n=''){ const p=n.trim().split(' '); return((p[0]||'').substring(0,2)+(p[1]||'').substring(0,1)).toUpperCase() }
   function timeToH(t){ if(!t)return null; const[h,m]=t.split(':'); return parseInt(h)+parseInt(m)/60 }
   function hToY(h){ return (h - HOUR_START) * HOUR_PX }
   function fmtDur(h){ const ih=Math.floor(h); const im=Math.round((h%1)*60); return `${ih}h${String(im).padStart(2,'0')}` }

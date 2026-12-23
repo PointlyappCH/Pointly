@@ -11,7 +11,7 @@ import {
 } from 'date-fns'
 import { fr } from 'date-fns/locale'
 import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from 'recharts'
 
 /* Palette stable : chaque employé / secteur garde sa couleur d'une vue à l'autre */

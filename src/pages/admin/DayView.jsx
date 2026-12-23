@@ -5,6 +5,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
 import { format, parseISO, isToday, addDays, subDays } from 'date-fns'
 import { fr } from 'date-fns/locale'
+import { mkIni } from '../../lib/format'
 
 const HOUR_START = 6
 const HOUR_END   = 23
@@ -31,7 +32,6 @@ export default function DayView() {
   const [taskForm,   setTaskForm]   = useState({ userId:'', time:'10:00', title:'', description:'', color:'#185FA5' })
 
   function showToast(m){ setToast(m); setTimeout(()=>setToast(''),2800) }
-  function mkIni(n=''){ const p=n.trim().split(' '); return((p[0]||'').substring(0,2)+(p[1]||'').substring(0,1)).toUpperCase() }
   function timeToMin(t){ if(!t) return 0; const[h,m]=(t.slice(0,5)).split(':'); return parseInt(h)*60+parseInt(m) }
   function minToY(min){ return ((min - HOUR_START*60) / 60) * HOUR_PX }
   function durToH(min){ return `${Math.floor(min/60)}h${String(min%60).padStart(2,'0')}` }

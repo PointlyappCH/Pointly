@@ -13,6 +13,7 @@ import FleetView from '../../components/FleetView'
 import Cockpit from '../../components/Cockpit'
 import PisteMap from '../../components/PisteMap'
 import LegalPauseNotice from '../../components/LegalPauseNotice'
+import { mkIni } from '../../lib/format'
 
 const MAX_MS = 24 * 60 * 60 * 1000
 
@@ -44,8 +45,6 @@ export default function AdminHome() {
 
   const today = format(new Date(), 'yyyy-MM-dd')
   function showToast(msg){ setToast(msg); setTimeout(()=>setToast(''),3200) }
-  function mkIni(n=''){ const p=n.trim().split(' '); return((p[0]||'').substring(0,2)+(p[1]||'').substring(0,1)).toUpperCase() }
-  function fmtTime(ts){ if(!ts)return'—'; return format(parseISO(ts),'HH:mm') }
   function fmtH(ms){ const h=Math.floor(ms/3600000); const m=Math.floor((ms%3600000)/60000); return `${h}h${String(m).padStart(2,'0')}` }
 
   // Message clair selon le type d'erreur — distingue une vraie coupure réseau

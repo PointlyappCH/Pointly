@@ -9,6 +9,7 @@ import {
   addMonths, subMonths, addWeeks, subWeeks
 } from 'date-fns'
 import { fr } from 'date-fns/locale'
+import { mkIni } from '../../lib/format'
 
 export default function AdminPlanning() {
   const { profile, company } = useAuth()
@@ -29,8 +30,6 @@ export default function AdminPlanning() {
   const navigate = useNavigate()
 
   function showToast(msg){ setToast(msg); setTimeout(()=>setToast(''),2800) }
-  function mkIni(n=''){ const p=n.trim().split(' '); return((p[0]||'').substring(0,2)+(p[1]||'').substring(0,1)).toUpperCase() }
-
   async function loadData() {
     if (!company) return
     let start, end
