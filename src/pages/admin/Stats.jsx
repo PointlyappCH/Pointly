@@ -51,6 +51,7 @@ export default function AdminStats() {
   const [emps, setEmps] = useState([])
   const [logs, setLogs] = useState([])
   const [segs, setSegs] = useState([])
+  const [fuel, setFuel] = useState([])
   const [loading, setLoading] = useState(true)
 
   /* ── Bornes de la période ── */
@@ -108,6 +109,16 @@ export default function AdminStats() {
       setSegs(sg || [])
     } else {
       setSegs([])
+    }
+    if (company.fuel_enabled) {
+      const from = new Date(start); from.setHours(0, 0, 0, 0)
+      const to = new Date(end); to.setHours(0, 0, 0, 0); to.setDate(to.getDate() + 1)
+      const { data: fl } = await supabase.from('fuel_logs').select('*')
+        .eq('company_id', company.id).eq('kind', 'vehicle')
+        .gte('filled_at', from.toISOString()).lt('filled_at', to.toISOString())
+      setFuel(fl || [])
+    } else {
+      setFuel([])
     }
     setLoading(false)
   }
@@ -204,6 +215,49 @@ export default function AdminStats() {
     return Object.entries(m).sort((a, b) => b[1] - a[1])
   }, [segs])
 
+  /* ── Tableau de statistiques : heures par personne, carburant saisi et ratio ── */
+  const personRows = useMemo(() => {
+    const rows = {}
+    logs.forEach(l => {
+      if (!l.punched_in) return
+      const r = rows[l.user_id] || (rows[l.user_id] = { id: l.user_id, hours: 0, days: new Set(), liters: 0 })
+      const st = new Date(l.punched_in)
+      r.hours += l.net_hours != null ? Number(l.net_hours) : (l.punched_out ? (new Date(l.punched_out) - st) / 3600000 : 0)
+      r.days.add(l.log_date)
+    })
+    fuel.forEach(f => {
+      const r = rows[f.user_id] || (rows[f.user_id] = { id: f.user_id, hours: 0, days: new Set(), liters: 0 })
+      r.liters += Number(f.liters) || 0
+    })
+    return Object.values(rows).map(r => ({
+      ...r, nDays: r.days.size,
+      name: emps.find(e => e.id === r.id)?.full_name || logs.find(l => l.user_id === r.id)?.profiles?.full_name || 'Inconnu',
+    })).sort((a, b) => b.hours - a.hours)
+  }, [logs, fuel, emps])
+
+  /* Carburant rattaché à un secteur : celui où la personne travaillait au moment du plein */
+  const sectorFuel = useMemo(() => {
+    const m = {}
+    const add = (k, h, l) => { const r = m[k] || (m[k] = { name: k, hours: 0, liters: 0 }); r.hours += h; r.liters += l }
+    segs.filter(g => g.ended_at).forEach(g => add(g.sector, (new Date(g.ended_at) - new Date(g.started_at)) / 3600000, 0))
+    fuel.forEach(f => {
+      const t = new Date(f.filled_at).getTime()
+      const g = segs.find(x => x.user_id === f.user_id && x.ended_at && new Date(x.started_at).getTime() <= t && t <= new Date(x.ended_at).getTime())
+      add(g ? g.sector : 'Sans secteur', 0, Number(f.liters) || 0)
+    })
+    return Object.values(m).sort((a, b) => b.hours - a.hours)
+  }, [segs, fuel])
+
+  const totalLiters = fuel.reduce((a, f) => a + (Number(f.liters) || 0), 0)
+  const fuelByType = useMemo(() => {
+    const m = {}
+    fuel.forEach(f => { const k = f.fuel_type_name || 'Non précisé'; m[k] = (m[k] || 0) + (Number(f.liters) || 0) })
+    return Object.entries(m).sort((a, b) => b[1] - a[1])
+  }, [fuel])
+  const ratio = (l, h) => (h > 0 ? (l / h).toLocaleString('fr-CH', { maximumFractionDigits: 2 }) : '—')
+  const th = { textAlign: 'right', padding: '6px 4px', fontSize: '11px', color: 'var(--text2)', fontWeight: '700' }
+  const td = { textAlign: 'right', padding: '8px 4px', fontSize: '13px', borderTop: '1px solid var(--border)' }
+
   const grandTotal = totals.reduce((a, t) => a + t.hours, 0)
   const activeCount = new Set(logs.filter(l => l.punched_in).map(l => l.user_id)).size
   const hasData = grandTotal > 0
@@ -274,6 +328,73 @@ export default function AdminStats() {
           </div>
         </div>
 
+        {/* ── TABLEAU DE STATISTIQUES ── */}
+        <div className="card">
+          <div className="card-title">Tableau des statistiques — {periodLabel}</div>
+          {personRows.length === 0 ? (
+            <div style={{ fontSize: '13px', color: 'var(--text2)', textAlign: 'center', padding: '10px' }}>Aucune donnée sur cette période</div>
+          ) : (
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <thead><tr>
+                  <th style={{ ...th, textAlign: 'left' }}>Personne</th>
+                  <th style={th}>Jours</th><th style={th}>Heures</th><th style={th}>Moy./jour</th>
+                  {company?.fuel_enabled && <th style={th}>Carb. saisi</th>}
+                </tr></thead>
+                <tbody>
+                  {personRows.map(r => (
+                    <tr key={r.id}>
+                      <td style={{ ...td, textAlign: 'left', fontWeight: '700' }}>{r.name}</td>
+                      <td style={td}>{r.nDays}</td>
+                      <td style={{ ...td, fontFamily: 'var(--mono)' }}>{fmtH(r.hours)}</td>
+                      <td style={{ ...td, fontFamily: 'var(--mono)' }}>{r.nDays ? fmtH(r.hours / r.nDays) : '—'}</td>
+                      {company?.fuel_enabled && <td style={td}>{r.liters ? Math.round(r.liters) + ' L' : '—'}</td>}
+                    </tr>))}
+                  <tr>
+                    <td style={{ ...td, textAlign: 'left', fontWeight: '800' }}>Total</td>
+                    <td style={{ ...td, fontWeight: '800' }}>{activeCount}</td>
+                    <td style={{ ...td, fontWeight: '800', fontFamily: 'var(--mono)' }}>{fmtH(personRows.reduce((a, r) => a + r.hours, 0))}</td>
+                    <td style={td} />
+                    {company?.fuel_enabled && <td style={{ ...td, fontWeight: '800' }}>{Math.round(totalLiters)} L</td>}
+                  </tr>
+                </tbody>
+              </table>
+            </div>)}
+        </div>
+
+        {/* ── CONSOMMATION RAPPORTÉE AUX HEURES TRAVAILLÉES ── */}
+        {company?.fuel_enabled && (
+          <div className="card">
+            <div className="card-title">Consommation selon les heures travaillées</div>
+            <div className="sg" style={{ marginBottom: '12px' }}>
+              <div className="sc"><div className="sv" style={{ fontFamily: 'var(--mono)' }}>{ratio(totalLiters, personRows.reduce((a, r) => a + r.hours, 0))}</div><div className="sl">Litres par heure travaillée</div></div>
+              <div className="sc"><div className="sv" style={{ fontFamily: 'var(--mono)' }}>{Math.round(totalLiters)} L</div><div className="sl">Consommés sur la période</div></div>
+            </div>
+
+            {sectorFuel.length > 0 && (
+              <div style={{ overflowX: 'auto', marginBottom: '8px' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <thead><tr><th style={{ ...th, textAlign: 'left' }}>Secteur</th><th style={th}>Heures</th><th style={th}>Litres</th><th style={th}>L / heure</th></tr></thead>
+                  <tbody>
+                    {sectorFuel.map(r => (
+                      <tr key={r.name}>
+                        <td style={{ ...td, textAlign: 'left', fontWeight: '700' }}>{r.name}</td>
+                        <td style={{ ...td, fontFamily: 'var(--mono)' }}>{fmtH(r.hours)}</td>
+                        <td style={td}>{Math.round(r.liters)} L</td>
+                        <td style={{ ...td, fontWeight: '700' }}>{ratio(r.liters, r.hours)}</td>
+                      </tr>))}
+                  </tbody>
+                </table>
+              </div>)}
+
+            {fuelByType.length > 0 && (
+              <div style={{ fontSize: '12px', color: 'var(--text2)' }}>
+                {fuelByType.map(([n, v]) => `${n} : ${Math.round(v)} L`).join(' · ')}
+              </div>)}
+            <div style={{ fontSize: '11px', color: 'var(--text3)', marginTop: '8px' }}>
+              Les litres d'un plein sont rattachés au secteur où la personne travaillait à l'heure du plein. Seuls les pleins de véhicules sont comptés, pas les livraisons en citerne.
+            </div>
+          </div>)}
         {/* Graphique principal */}
         <div className="card">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', marginBottom: '12px', flexWrap: 'wrap' }}>
@@ -367,6 +488,7 @@ export default function AdminStats() {
                 </div>
               </div>))}
           </div>)}
+
         </>)}
       </div>
 
