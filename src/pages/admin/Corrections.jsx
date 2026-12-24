@@ -5,6 +5,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
 import { format, parseISO, addDays, subDays, isToday, startOfMonth, endOfMonth, addMonths, subMonths } from 'date-fns'
 import { fr } from 'date-fns/locale'
+import FuelEntries from '../../components/FuelEntries'
 import { mkIni, fmtTime, fmtHours as fmtNet } from '../../lib/format'
 
 export default function AdminCorrections() {
@@ -321,6 +322,12 @@ export default function AdminCorrections() {
                     </div>
                   ))}
                 </div>
+
+                {company?.fuel_enabled && (
+                  <FuelEntries company={company} profile={profile} userId={selEmpId}
+                    start={startOfMonth(empMonthCursor)} end={endOfMonth(empMonthCursor)} canEdit
+                    title={`⛽ Pleins — ${format(empMonthCursor,'MMMM yyyy',{locale:fr})}`} />
+                )}
               </>
             )}
           </>
@@ -460,6 +467,12 @@ export default function AdminCorrections() {
             <i className="ti ti-clock-check" style={{fontSize:'32px',color:'var(--text3)',display:'block',marginBottom:'8px'}}/>
             <div style={{fontSize:'14px',color:'var(--text2)'}}>Aucun pointage aujourd'hui</div>
           </div>
+        )}
+
+        {/* Pleins de carburant du jour : voir qui a fait le plein, et corriger */}
+        {company?.fuel_enabled && (
+          <FuelEntries company={company} profile={profile} start={cursor} end={cursor} canEdit
+            title={`⛽ Pleins du ${format(cursor,'d MMMM',{locale:fr})}`} />
         )}
           </>
         )}
