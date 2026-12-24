@@ -373,6 +373,12 @@ export default function AdminHome() {
         {/* Carburant — si l'option est activée */}
         <FuelButton ref={fuelRef} profile={profile} company={company} onToast={showToast} hideTrigger={company?.theme === 'mountain'}/>
         {company?.theme !== 'mountain' && <TankLevel company={company} isAdmin/>}
+        {profile?.role === 'admin' && company?.fuel_enabled && company?.fuel_source_mode !== 'station' && (
+          <button onClick={()=>fuelRef.current?.open('tank')}
+            style={{width:'100%',display:'flex',alignItems:'center',justifyContent:'center',gap:'8px',padding:'14px',border:'none',borderRadius:'var(--r,14px)',background:'var(--red,#C0392B)',color:'#fff',fontSize:'15px',fontWeight:'800',cursor:'pointer'}}>
+            <i className="ti ti-droplet-filled" style={{fontSize:'20px'}}/>Remplir la citerne
+          </button>
+        )}
 
         {/* Thème Montagne : la flotte en direct (y compris les nuits commencées la veille) */}
         {company?.theme === 'mountain' && <FleetView company={company}/>}

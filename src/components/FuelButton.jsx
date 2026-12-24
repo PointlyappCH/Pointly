@@ -62,6 +62,7 @@ const FuelButton = forwardRef(function FuelButton({ profile, company, onToast, h
   // Où l'entreprise fait le plein : citerne, station-service ou les deux
   const mode    = company?.fuel_source_mode || 'tank'
   const hasTank = mode !== 'station'
+  const isAdmin = profile?.role === 'admin'   // seul l'admin remplit la citerne
 
   async function loadAll() {
     if (!company || !profile) return
@@ -111,8 +112,8 @@ const FuelButton = forwardRef(function FuelButton({ profile, company, onToast, h
     })
   }, [vehicleId, freeName, freeMode, company])
 
-  function openModal() {
-    setKind('vehicle')
+  function openModal(k) {
+    setKind(k === 'tank' && isAdmin ? 'tank' : 'vehicle')
     setSource(mode === 'station' ? 'station' : 'tank')
     setTypeId(types.length === 1 ? types[0].id : '')
     setVehicleId(vehicles.length === 1 ? vehicles[0].id : '')
@@ -185,7 +186,8 @@ const FuelButton = forwardRef(function FuelButton({ profile, company, onToast, h
       if (err) throw err
       await loadAll()
       const what = selType ? ` (${selType.name})` : ''
-      toast(isTank ? `🛢️ Remplissage citerne enregistré${what}` : `⛽ Plein enregistré${what}`)
+      const after = (typeId && levels[typeId] != null) ? (levels[typeId] + (isTank ? nLiters : -nLiters)) : null
+      toast(isTank ? `🛢️ Remplissage citerne enregistré${what}` : `⛽ Plein enregistré${what}${(fromTank && after != null) ? ` · citerne ≈ ${fmtLiters(after)} L` : ''}`)
 
       if (andAnother) {
         const next = types.find(t => t.id !== typeId)
@@ -254,7 +256,7 @@ const FuelButton = forwardRef(function FuelButton({ profile, company, onToast, h
             </div>
 
             {/* Type de saisie — pas de citerne si l'entreprise fait tout en station */}
-            {hasTank && (
+            {hasTank && isAdmin && (
               <div style={{display:'flex',gap:'8px',marginBottom:'14px'}}>
                 <span className={`chip ${!isTank?'c-on':'c-off'}`} onClick={()=>{ setKind('vehicle'); setError('') }}>
                   <i className="ti ti-car"/>Plein d'un véhicule
@@ -275,6 +277,9 @@ const FuelButton = forwardRef(function FuelButton({ profile, company, onToast, h
                 {hasTank && (isTank || fromTank) && tankLevel != null && (
                   <div style={{fontSize:'12px',color:'var(--text2)',marginBottom:'10px'}}>
                     <i className="ti ti-droplet"/> Citerne {selType.name} : <strong style={{color:'var(--text)'}}>≈ {fmtLiters(tankLevel)} L</strong>
+                    {nLiters > 0 && (
+                      <span> → après {isTank ? 'cette livraison' : 'ce plein'} : <strong style={{color: (tankLevel + (isTank ? nLiters : -nLiters)) < 0 ? 'var(--red)' : 'var(--green)'}}>≈ {fmtLiters(tankLevel + (isTank ? nLiters : -nLiters))} L</strong></span>
+                    )}
                   </div>
                 )}
                 <div style={{height:'6px'}}/>
