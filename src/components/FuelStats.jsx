@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { supabase } from '../lib/supabase'
 import { fmtLiters } from '../lib/fuel'
 import FuelEntries from './FuelEntries'
+import TankBalance from './TankBalance'
 
 /* Centre de consommation carburant : litres par carburant et par véhicule,
    livraisons citerne, consommation moyenne, et correction des saisies
@@ -79,6 +80,8 @@ export default function FuelStats({ company, profile, start, end, canEdit }) {
         <div><div style={{ fontWeight: '800' }}>{fmtLiters(agg.fromStation)} L</div><div style={{ fontSize: '11px', color: 'var(--text2)' }}>en station</div></div>
         <div><div style={{ fontWeight: '800' }}>{logs.length}</div><div style={{ fontSize: '11px', color: 'var(--text2)' }}>saisies</div></div>
       </div>
+
+      <TankBalance company={company} start={start} end={end} canEdit={canEdit && profile?.role === 'admin'} onChanged={load} />
 
       {agg.byType.length > 0 && (
         <div className="card">
