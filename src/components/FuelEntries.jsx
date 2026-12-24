@@ -150,7 +150,13 @@ export default function FuelEntries({ company, profile, start, end, canEdit, use
                 </select>
               </div>)}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '10px' }}>
-              <div className="iw"><div className="il">Litres (− = retrait)</div><input className="if" inputMode="decimal" value={edit.liters} onChange={set('liters')} placeholder="ex : -40" /></div>
+              <div className="iw"><div className="il">Litres (− = retrait)</div>
+                <div style={{ display: 'flex', gap: '6px' }}>
+                  {/* Le clavier numérique n'a pas de « − » : ce bouton inverse le signe */}
+                  <button type="button" className="btn btn-s" style={{ width: '46px', flexShrink: 0, fontSize: '20px', fontWeight: '800', color: String(edit.liters).trim().startsWith('-') ? 'var(--red)' : 'var(--text2)' }}
+                    onClick={() => setEdit(f => { const v = String(f.liters ?? '').trim(); return { ...f, liters: v.startsWith('-') ? v.slice(1) : (v === '' ? '-' : '-' + v) } })}>−</button>
+                  <input className="if" inputMode="decimal" value={edit.liters} onChange={set('liters')} placeholder="ex : 40" />
+                </div></div>
               <div className="iw"><div className="il">Date et heure</div><input className="if" type="datetime-local" value={edit.filled_at} onChange={set('filled_at')} /></div>
               {edit.kind !== 'tank' && <>
                 <div className="iw" style={{ gridColumn: '1 / -1' }}><div className="il">Véhicule / machine</div><input className="if" value={edit.vehicle_name} onChange={set('vehicle_name')} /></div>
