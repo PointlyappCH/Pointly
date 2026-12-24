@@ -8,7 +8,7 @@ import {
   startOfYear, endOfYear, eachDayOfInterval, eachMonthOfInterval,
   addDays, subDays, addWeeks, subWeeks,
   addMonths, subMonths, addYears, subYears, isSameDay, isSameMonth,
-  isToday,
+  isToday, eachWeekOfInterval, getISOWeek,
 } from 'date-fns'
 import { fr } from 'date-fns/locale'
 import {
@@ -31,11 +31,18 @@ function fmtH(h) {
   return `${ih}h${String(im).padStart(2, '0')}`
 }
 
+/* Saison d'hiver : du 1er novembre au 15 avril. Hors saison (mai–octobre) : la dernière saison terminée. */
+function seasonBounds(d) {
+  const y = d.getMonth() >= 10 ? d.getFullYear() : d.getFullYear() - 1
+  return { start: new Date(y, 10, 1), end: new Date(y + 1, 3, 15), label: `${y}–${String(y + 1).slice(2)}` }
+}
+
 const PERIODS = [
   { k: 'day',   label: 'Jour' },
   { k: 'week',  label: 'Semaine' },
   { k: 'month', label: 'Mois' },
   { k: 'year',  label: 'Année' },
+  { k: 'season', label: 'Saison' },
 ]
 
 export default function AdminStats() {
@@ -60,6 +67,7 @@ export default function AdminStats() {
       case 'day':   return { start: cursor, end: cursor }
       case 'week':  return { start: startOfWeek(cursor, { weekStartsOn: 1 }), end: endOfWeek(cursor, { weekStartsOn: 1 }) }
       case 'month': return { start: startOfMonth(cursor), end: endOfMonth(cursor) }
+      case 'season': { const b = seasonBounds(cursor); return { start: b.start, end: b.end } }
       default:      return { start: startOfYear(cursor), end: endOfYear(cursor) }
     }
   }, [period, cursor])
@@ -69,6 +77,7 @@ export default function AdminStats() {
       case 'day':   return isToday(cursor) ? "Aujourd'hui" : format(cursor, 'EEEE d MMMM', { locale: fr })
       case 'week':  return `${format(start, 'd MMM', { locale: fr })} — ${format(end, 'd MMM yyyy', { locale: fr })}`
       case 'month': return format(cursor, 'MMMM yyyy', { locale: fr })
+      case 'season': return `Saison ${seasonBounds(cursor).label} · 1 nov. → 15 avr.`
       default:      return format(cursor, 'yyyy')
     }
   }, [period, cursor, start, end])
@@ -78,6 +87,7 @@ export default function AdminStats() {
       if (period === 'day')   return dir > 0 ? addDays(c, 1)   : subDays(c, 1)
       if (period === 'week')  return dir > 0 ? addWeeks(c, 1)  : subWeeks(c, 1)
       if (period === 'month') return dir > 0 ? addMonths(c, 1) : subMonths(c, 1)
+      if (period === 'season') return dir > 0 ? addYears(c, 1) : subYears(c, 1)
       return dir > 0 ? addYears(c, 1) : subYears(c, 1)
     })
   }
@@ -139,6 +149,13 @@ export default function AdminStats() {
         key: format(d, 'yyyy-MM-dd'),
         label: period === 'week' ? format(d, 'EEE', { locale: fr }) : format(d, 'd'),
         test: x => isSameDay(x, d),
+      }))
+    }
+    if (period === 'season') {
+      return eachWeekOfInterval({ start, end }, { weekStartsOn: 1 }).map(w => ({
+        key: format(w, 'yyyy-MM-dd'),
+        label: 'S' + getISOWeek(w),
+        test: x => { const t = x.getTime(); return t >= w.getTime() && t < addDays(w, 7).getTime() },
       }))
     }
     return eachMonthOfInterval({ start, end }).map(m => ({
@@ -247,6 +264,30 @@ export default function AdminStats() {
     })
     return Object.values(m).sort((a, b) => b.hours - a.hours)
   }, [segs, fuel])
+
+  /* Une ligne par semaine (saison) : heures, personnes, secteurs, carburant */
+  const weekRows = useMemo(() => {
+    if (period !== 'season') return []
+    const weeks = eachWeekOfInterval({ start, end }, { weekStartsOn: 1 })
+    const sectorNames = [...new Set(segs.filter(g => g.ended_at).map(g => g.sector))].sort()
+    return weeks.map(w => {
+      const w0 = w.getTime(), w1 = addDays(w, 7).getTime()
+      const inWeek = ts => { const t = new Date(ts).getTime(); return t >= w0 && t < w1 }
+      const wl = logs.filter(l => l.punched_in && inWeek(l.punched_in))
+      const hours = wl.reduce((a, l) => a + (l.net_hours != null ? Number(l.net_hours) : (l.punched_out ? (new Date(l.punched_out) - new Date(l.punched_in)) / 3600000 : 0)), 0)
+      const sectors = {}
+      sectorNames.forEach(n => { sectors[n] = 0 })
+      segs.filter(g => g.ended_at && inWeek(g.started_at)).forEach(g => { sectors[g.sector] += (new Date(g.ended_at) - new Date(g.started_at)) / 3600000 })
+      const liters = fuel.filter(f => inWeek(f.filled_at)).reduce((a, f) => a + (Number(f.liters) || 0), 0)
+      const wEnd = addDays(w, 6)
+      return {
+        key: format(w, 'yyyy-MM-dd'), num: getISOWeek(w),
+        label: `${format(w, 'd MMM', { locale: fr })} – ${format(wEnd, 'd MMM', { locale: fr })}`,
+        hours, people: new Set(wl.map(l => l.user_id)).size, sectors, liters,
+      }
+    })
+  }, [period, start, end, logs, segs, fuel])
+  const weekSectorNames = useMemo(() => [...new Set(segs.filter(g => g.ended_at).map(g => g.sector))].sort(), [segs])
 
   const totalLiters = fuel.reduce((a, f) => a + (Number(f.liters) || 0), 0)
   const fuelByType = useMemo(() => {
@@ -361,6 +402,39 @@ export default function AdminStats() {
               </table>
             </div>)}
         </div>
+
+        {/* ── TABLEAU DE SAISON : UNE LIGNE PAR SEMAINE ── */}
+        {period === 'season' && (
+          <div className="card">
+            <div className="card-title">Saison {seasonBounds(cursor).label} — une ligne par semaine</div>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '420px' }}>
+                <thead><tr>
+                  <th style={{ ...th, textAlign: 'left' }}>Semaine</th>
+                  <th style={th}>Pers.</th><th style={th}>Heures</th>
+                  {company?.sectors_enabled && weekSectorNames.map(n => <th key={n} style={th}>{n}</th>)}
+                  {company?.fuel_enabled && <><th style={th}>Litres</th><th style={th}>L/h</th></>}
+                </tr></thead>
+                <tbody>
+                  {weekRows.map(r => (
+                    <tr key={r.key} style={{ opacity: r.hours === 0 && r.liters === 0 ? 0.45 : 1 }}>
+                      <td style={{ ...td, textAlign: 'left', fontWeight: '700', whiteSpace: 'nowrap' }}>S{r.num} <span style={{ fontWeight: '400', color: 'var(--text2)', fontSize: '11px' }}>{r.label}</span></td>
+                      <td style={td}>{r.people || '—'}</td>
+                      <td style={{ ...td, fontFamily: 'var(--mono)' }}>{r.hours ? fmtH(r.hours) : '—'}</td>
+                      {company?.sectors_enabled && weekSectorNames.map(n => <td key={n} style={{ ...td, fontFamily: 'var(--mono)' }}>{r.sectors[n] ? fmtH(r.sectors[n]) : '—'}</td>)}
+                      {company?.fuel_enabled && <><td style={td}>{r.liters ? Math.round(r.liters) + ' L' : '—'}</td><td style={{ ...td, fontWeight: '700' }}>{ratio(r.liters, r.hours)}</td></>}
+                    </tr>))}
+                  <tr>
+                    <td style={{ ...td, textAlign: 'left', fontWeight: '800' }}>Total saison</td>
+                    <td style={td} />
+                    <td style={{ ...td, fontWeight: '800', fontFamily: 'var(--mono)' }}>{fmtH(weekRows.reduce((a, r) => a + r.hours, 0))}</td>
+                    {company?.sectors_enabled && weekSectorNames.map(n => <td key={n} style={{ ...td, fontWeight: '800', fontFamily: 'var(--mono)' }}>{fmtH(weekRows.reduce((a, r) => a + r.sectors[n], 0))}</td>)}
+                    {company?.fuel_enabled && <><td style={{ ...td, fontWeight: '800' }}>{Math.round(weekRows.reduce((a, r) => a + r.liters, 0))} L</td><td style={{ ...td, fontWeight: '800' }}>{ratio(weekRows.reduce((a, r) => a + r.liters, 0), weekRows.reduce((a, r) => a + r.hours, 0))}</td></>}
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>)}
 
         {/* ── CONSOMMATION RAPPORTÉE AUX HEURES TRAVAILLÉES ── */}
         {company?.fuel_enabled && (
