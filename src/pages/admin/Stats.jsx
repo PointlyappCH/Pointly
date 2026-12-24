@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
+import FuelStats from '../../components/FuelStats'
 import {
   format, startOfWeek, endOfWeek, startOfMonth, endOfMonth,
   startOfYear, endOfYear, eachDayOfInterval, eachMonthOfInterval,
@@ -45,6 +46,7 @@ export default function AdminStats() {
   const [period, setPeriod] = useState('week')
   const [cursor, setCursor] = useState(new Date())
   const [splitBy, setSplitBy] = useState('employee')  // 'employee' | 'sector'
+  const [view, setView] = useState('hours')            // 'hours' | 'fuel'
 
   const [emps, setEmps] = useState([])
   const [logs, setLogs] = useState([])
@@ -196,6 +198,12 @@ export default function AdminStats() {
       .sort((a, b) => b.hours - a.hours)
   }, [chartData, series])
 
+  const sectorTotals = useMemo(() => {
+    const m = {}
+    segs.filter(g => g.ended_at).forEach(g => { m[g.sector] = (m[g.sector] || 0) + (new Date(g.ended_at) - new Date(g.started_at)) / 3600000 })
+    return Object.entries(m).sort((a, b) => b[1] - a[1])
+  }, [segs])
+
   const grandTotal = totals.reduce((a, t) => a + t.hours, 0)
   const activeCount = new Set(logs.filter(l => l.punched_in).map(l => l.user_id)).size
   const hasData = grandTotal > 0
@@ -232,6 +240,14 @@ export default function AdminStats() {
           ))}
         </div>
 
+        {/* Centre de visionnage : heures ou carburant */}
+        {company?.fuel_enabled && (
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <button className={'btn btn-sm ' + (view === 'hours' ? 'btn-p' : 'btn-s')} style={{ flex: 1 }} onClick={() => setView('hours')}><i className="ti ti-clock" />Heures</button>
+            <button className={'btn btn-sm ' + (view === 'fuel' ? 'btn-p' : 'btn-s')} style={{ flex: 1 }} onClick={() => setView('fuel')}><i className="ti ti-gas-station" />Carburant</button>
+          </div>
+        )}
+
         {/* Navigation */}
         <div className="card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px' }}>
           <i className="ti ti-chevron-left"
@@ -243,6 +259,9 @@ export default function AdminStats() {
             onClick={() => shift(1)} />
         </div>
 
+        {view === 'fuel' ? (
+          <FuelStats company={company} profile={profile} start={start} end={end} canEdit={isManager} />
+        ) : (<>
         {/* Chiffres clés */}
         <div className="sg">
           <div className="sc">
@@ -336,6 +355,19 @@ export default function AdminStats() {
           </div>
         )}
 
+        {/* Heures par secteur (toujours visible, quel que soit le découpage du graphique) */}
+        {company?.sectors_enabled && sectorTotals.length > 0 && (
+          <div className="card">
+            <div className="card-title">Heures par secteur</div>
+            {sectorTotals.map(([n, h], i) => (
+              <div key={n} style={{ marginBottom: '10px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', fontWeight: '600' }}><span>{n}</span><span>{fmtH(h)}</span></div>
+                <div style={{ height: '6px', background: 'var(--border)', borderRadius: '3px' }}>
+                  <div style={{ height: '6px', borderRadius: '3px', background: colorOf(n, i), width: Math.min(100, h / sectorTotals[0][1] * 100) + '%' }} />
+                </div>
+              </div>))}
+          </div>)}
+        </>)}
       </div>
 
       {isManager && (
