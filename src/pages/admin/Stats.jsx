@@ -229,8 +229,12 @@ export default function AdminStats() {
   const sectorTotals = useMemo(() => {
     const m = {}
     segs.filter(g => g.ended_at).forEach(g => { m[g.sector] = (m[g.sector] || 0) + (new Date(g.ended_at) - new Date(g.started_at)) / 3600000 })
-    return Object.entries(m).sort((a, b) => b[1] - a[1])
-  }, [segs])
+    const sorted = Object.entries(m).sort((a, b) => b[1] - a[1])
+    // Heures pointées sans aucun secteur : on les montre au lieu de les laisser disparaître
+    const missing = logs.reduce((acc, l) => acc + (l.punched_out && l.net_hours != null ? Number(l.net_hours) : 0), 0) - sorted.reduce((acc, [, h]) => acc + h, 0)
+    if (missing > 0.05) sorted.push(['⚠️ Sans secteur', missing])
+    return sorted
+  }, [segs, logs])
 
   /* ── Tableau de statistiques : heures par personne, carburant saisi et ratio ── */
   const personRows = useMemo(() => {

@@ -21,6 +21,7 @@ export default function AdminCorrections() {
   const [selEmpId, setSelEmpId] = useState('')
   const [empMonthCursor, setEmpMonthCursor] = useState(new Date())
   const [empLogs, setEmpLogs] = useState([])
+  const [cover, setCover] = useState({})   // time_log_id → heures couvertes par un secteur
   const [segModal, setSegModal] = useState(null) // { log, segments }
   const [sectorList, setSectorList] = useState([])  // secteurs de l'entreprise
   const [editSegs, setEditSegs] = useState([])      // secteurs du pointage en cours de correction
@@ -45,6 +46,19 @@ export default function AdminCorrections() {
   }
 
   useEffect(() => { load() }, [company, dateKey])
+
+  // Quels pointages ont des heures sans secteur ? (quand les secteurs sont activés)
+  async function loadCover(list) {
+    if (!company?.sectors_enabled || !list.length) { setCover({}); return }
+    const { data } = await supabase.from('shift_segments').select('time_log_id, started_at, ended_at').in('time_log_id', list.map(l => l.id))
+    const m = {}
+    ;(data || []).forEach(g => { if (g.ended_at) m[g.time_log_id] = (m[g.time_log_id] || 0) + (new Date(g.ended_at) - new Date(g.started_at)) / 3600000 })
+    setCover(m)
+  }
+  useEffect(() => { loadCover(mode === 'employee' ? empLogs : logs) }, [logs, empLogs, mode, company])
+  const noSector = l => !!company?.sectors_enabled && !!l.punched_out && (Number(l.net_hours) || 0) - (cover[l.id] || 0) > 0.05
+  const noSectorBadge = l => noSector(l)
+    ? <span className="badge" style={{fontSize:'9px',background:'var(--red-bg)',color:'var(--red)',marginLeft:'6px'}}>Sans secteur</span> : null
 
   useEffect(() => {
     if (!company?.sectors_enabled) { setSectorList([]); return }
@@ -185,6 +199,11 @@ export default function AdminCorrections() {
     if (pi && po && new Date(po) <= new Date(pi)) {
       const d = new Date(po); d.setDate(d.getDate() + 1); po = d.toISOString()
     }
+    // Les heures doivent toujours appartenir à un secteur, sinon elles sont perdues dans les statistiques
+    if (company?.sectors_enabled && sectorList.length > 0 && po && editSegs.length <= 1 && !form.sector) {
+      showToast('Choisis le secteur travaillé : les heures sans secteur ne sont pas comptées dans les statistiques')
+      return
+    }
     const pauseMin = Math.max(0, Number(String(form.pause_minutes).replace(',', '.')) || 0)
     // Les heures nettes sont recalculées par la base à l'enregistrement
 
@@ -278,6 +297,13 @@ export default function AdminCorrections() {
       </div>
 
       <div className="content">
+        {/* Heures sans secteur : à corriger pour qu'elles comptent dans les statistiques */}
+        {company?.sectors_enabled && (mode === 'employee' ? empLogs : logs).some(noSector) && (
+          <div className="card" style={{background:'var(--red-bg)',color:'var(--red)',fontSize:'13px',fontWeight:'600'}}>
+            ⚠️ {(mode === 'employee' ? empLogs : logs).filter(noSector).length} pointage(s) avec des heures sans secteur. Ouvre-les avec le bouton 📍 ou le crayon et choisis le secteur.
+          </div>
+        )}
+
         {/* Toggle mode */}
         <div style={{display:'flex',gap:'8px'}}>
           <span className={`chip ${mode==='day'?'c-on':'c-off'}`} onClick={()=>setMode('day')}>Vue du jour</span>
@@ -336,6 +362,7 @@ export default function AdminCorrections() {
                       </div>
                       <div style={{textAlign:'right'}}>
                         <div style={{fontSize:'13px',fontWeight:'700',color:log.error_24h?'var(--red)':'var(--green)'}}>{fmtNet(log.net_hours)}</div>
+                        {noSectorBadge(log)}
                         {log.is_modified && <span className="badge bo" style={{fontSize:'9px'}}>Modifié</span>}
                       </div>
                       {company?.sectors_enabled && (
@@ -450,6 +477,7 @@ export default function AdminCorrections() {
                   </div>
                   <div style={{textAlign:'right'}}>
                     <div style={{fontSize:'14px',fontWeight:'700',color:'var(--green)'}}>{fmtNet(log.net_hours)}</div>
+                    {noSectorBadge(log)}
                     {company?.sectors_enabled && <button className="btn btn-s btn-sm" style={{marginTop:'4px',marginRight:'4px',fontSize:'11px'}} onClick={()=>openSegments(log)} title="Secteurs"><i className="ti ti-map-pin"/></button>}
                     <button className="btn btn-s btn-sm" style={{marginTop:'4px',fontSize:'11px'}} onClick={()=>openEdit(log)}>
                       <i className="ti ti-pencil"/>
@@ -476,7 +504,7 @@ export default function AdminCorrections() {
                   <div style={{flex:1}}>
                     <div style={{fontSize:'14px',fontWeight:'700'}}>{p?.full_name}</div>
                     <div style={{fontSize:'12px',color:'var(--text2)'}}>
-                      {fmtTime(log.punched_in)} → {fmtTime(log.punched_out)} · {fmtNet(log.net_hours)}
+                      {fmtTime(log.punched_in)} → {fmtTime(log.punched_out)} · {fmtNet(log.net_hours)}{noSectorBadge(log)}
                     </div>
                     {log.remark && <div style={{fontSize:'11px',color:'var(--orange-ink)',fontStyle:'italic',marginTop:'2px'}}>{log.remark}</div>}
                   </div>
@@ -649,12 +677,12 @@ export default function AdminCorrections() {
             })()}
             {company?.sectors_enabled && (
               <div className="iw" style={{marginBottom:'10px'}}>
-                <div className="il">Secteur travaillé (statistiques)</div>
+                <div className="il">Secteur travaillé (obligatoire)</div>
                 {editSegs.length > 1 ? (
                   <div style={{fontSize:'12px',color:'var(--text2)'}}>Plusieurs secteurs ce jour-là ({editSegs.map(g=>g.sector).join(', ')}). Modifie-les avec le bouton <i className="ti ti-map-pin"/> de la liste.</div>
                 ) : (
                   <select className="if" value={form.sector||''} onChange={e=>setForm(f=>({...f,sector:e.target.value}))} style={{cursor:'pointer'}}>
-                    <option value="">— Non renseigné</option>
+                    <option value="">— Choisir le secteur —</option>
                     {[...new Set([...(form.sector&&!sectorList.includes(form.sector)?[form.sector]:[]),...sectorList])].map(n=><option key={n} value={n}>{n}</option>)}
                   </select>
                 )}
