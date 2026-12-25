@@ -231,10 +231,37 @@ export default function AdminCorrections() {
       }
       if (e2) { showToast('Heures enregistrées, mais secteur : '+e2.message); setEditLog(null); load(); return }
     }
+    // Plusieurs secteurs : on les recale sur les nouvelles heures (plus aucun secteur hors du pointage)
+    if (company?.sectors_enabled && logId && pi && editSegs.length > 1) {
+      const t0 = new Date(pi), t1 = po ? new Date(po) : null
+      for (const g of editSegs) {
+        const gs = new Date(g.started_at), ge = g.ended_at ? new Date(g.ended_at) : t1
+        const ns = gs < t0 ? t0 : gs
+        const ne = (ge && t1 && ge > t1) ? t1 : ge
+        if (ne && ns >= ne) { await supabase.from('shift_segments').delete().eq('id', g.id); continue }
+        if (ns.getTime() !== gs.getTime() || (ne && (!g.ended_at || ne.getTime() !== new Date(g.ended_at).getTime()))) {
+          await supabase.from('shift_segments').update({ started_at: ns.toISOString(), ended_at: ne ? ne.toISOString() : null }).eq('id', g.id)
+        }
+      }
+    }
+
+    // Contrôle : les heures nettes enregistrées doivent correspondre aux nouvelles heures
+    let netWarn = ''
+    if (logId && pi && po) {
+      const expected = Math.max(0, (new Date(po) - new Date(pi)) / 3600000 - pauseMin / 60)
+      const read = async () => (await supabase.from('time_logs').select('net_hours').eq('id', logId).single()).data?.net_hours
+      let got = await read()
+      if (got == null || Math.abs(Number(got) - expected) > 0.02) {
+        await supabase.from('time_logs').update({ net_hours: Number(expected.toFixed(4)) }).eq('id', logId)
+        got = await read()
+        if (got == null || Math.abs(Number(got) - expected) > 0.02) netWarn = ` ⚠️ La base garde ${fmtNet(Number(got))} au lieu de ${fmtNet(expected)} : dis-le à l'assistance`
+      }
+    }
     setEditLog(null)
+    if (netWarn) showToast('Enregistré.' + netWarn)
     load()
     if (mode==='employee') loadEmployeeLogs()
-    showToast('Correction enregistrée ✅')
+    if (!netWarn) showToast('Correction enregistrée ✅')
   }
 
   const errors   = logs.filter(l=>l.error_24h || (!l.punched_out && l.punched_in))
