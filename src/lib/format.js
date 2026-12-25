@@ -18,7 +18,8 @@ export function fmtTime(ts) {
 // Heures décimales → « 7h30 » (« — » si vide)
 export function fmtHours(h) {
   if (!h && h !== 0) return '—'
-  const ih = Math.floor(h)
-  const im = Math.round((h - ih) * 60)
+  const tot = Math.round(h * 60)            // minutes entières : évite « 11h60 »
+  const ih = Math.floor(tot / 60)
+  const im = tot % 60
   return `${ih}h${String(im).padStart(2, '0')}`
 }

@@ -137,6 +137,36 @@ export default function AdminCorrections() {
     openSegments(log)
   }
 
+  // Les heures sans secteur disparaissent : le pointage est ramené exactement à la durée couverte par les secteurs
+  async function trimToSectors() {
+    const { log, segments } = segModal
+    const done = segments.filter(g => g.ended_at)
+    if (!done.length) return
+    const newIn  = new Date(Math.min(...done.map(g => new Date(g.started_at))))
+    const newOut = new Date(Math.max(...done.map(g => new Date(g.ended_at))))
+    const pauseMin = Number(log.pause_minutes || 0)
+    const expected = Math.max(0, (newOut - newIn) / 3600000 - pauseMin / 60)
+    if (!window.confirm(`Ramener le pointage de ${fmtNet(Number(log.net_hours)||0)} à ${fmtNet(expected)} (${format(newIn,'HH:mm')} → ${format(newOut,'HH:mm')}) ?\nLes heures sans secteur seront supprimées.`)) return
+    const TAG = 'Heures sans secteur retirées'
+    const remark = (log.remark || '').includes(TAG) ? log.remark : (log.remark ? `${log.remark} — ${TAG}` : TAG)
+    const { error } = await supabase.from('time_logs').update({
+      punched_in: newIn.toISOString(), punched_out: newOut.toISOString(),
+      is_modified: true, modified_by: profile.id, error_24h: false, remark,
+    }).eq('id', log.id)
+    if (error) { showToast('Erreur : ' + error.message); return }
+    // Contrôle des heures nettes (même vérification qu'à la correction)
+    const read = async () => (await supabase.from('time_logs').select('*').eq('id', log.id).single()).data
+    let row = await read()
+    if (row && Math.abs(Number(row.net_hours) - expected) > 0.02) {
+      await supabase.from('time_logs').update({ net_hours: Number(expected.toFixed(4)) }).eq('id', log.id)
+      row = await read()
+    }
+    showToast(`Pointage ramené à ${fmtNet(Number(row?.net_hours ?? expected))} ✅`)
+    await load()
+    if (mode === 'employee') loadEmployeeLogs()
+    openSegments({ ...log, ...(row || {}) })
+  }
+
   async function deleteSeg(id) {
     if (!window.confirm('Supprimer ce secteur ?')) return
     const { error } = await supabase.from('shift_segments').delete().eq('id', id)
@@ -600,6 +630,10 @@ export default function AdminCorrections() {
               return (
                 <div style={{marginTop:'12px',background:'var(--orange-bg,#FAEEDA)',borderRadius:'var(--rs)',padding:'8px 12px',fontSize:'12px',color:'var(--orange,#7A4500)'}}>
                   Heures pointées {fmtNet(net)} · secteurs {fmtNet(sec)} — {gap>0?`il reste ${fmtNet(gap)} sans secteur`:`les secteurs dépassent de ${fmtNet(-gap)}`}
+                  {gap>0 && sec>0 && (
+                    <button className="btn btn-sm" style={{display:'block',marginTop:'8px',width:'100%',background:'var(--red)',color:'#fff',border:'none'}} onClick={trimToSectors}>
+                      <i className="ti ti-scissors"/>Retirer les {fmtNet(gap)} sans secteur
+                    </button>)}
                 </div>)
             })()}
 
