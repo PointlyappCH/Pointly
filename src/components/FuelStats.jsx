@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { supabase } from '../lib/supabase'
 import { fmtLiters } from '../lib/fuel'
 import FuelEntries from './FuelEntries'
+import { computeAverages } from '../lib/fuelAverages'
 import TankBalance from './TankBalance'
 
 /* Centre de consommation carburant : litres par carburant et par véhicule,
@@ -11,6 +12,7 @@ import TankBalance from './TankBalance'
 const fmt1 = n => Number(n).toLocaleString('fr-CH', { maximumFractionDigits: 1 })
 
 export default function FuelStats({ company, profile, start, end, canEdit }) {
+  const [prior, setPrior] = useState([])
   const [logs, setLogs]   = useState([])
   const [err, setErr]     = useState('')
 
@@ -24,6 +26,11 @@ export default function FuelStats({ company, profile, start, end, canEdit }) {
       .order('filled_at', { ascending: false })
     setErr(error ? error.message : '')
     setLogs(data || [])
+    // Pleins d'avant la période : servent de point de départ pour la moyenne du premier plein
+    const { data: pr } = await supabase.from('fuel_logs').select('*').eq('company_id', company.id)
+      .neq('kind', 'tank').lt('filled_at', from.toISOString())
+      .order('filled_at', { ascending: false }).limit(500)
+    setPrior(pr || [])
   }
   useEffect(() => { load() }, [company, start.getTime(), end.getTime()])
 
@@ -36,21 +43,7 @@ export default function FuelStats({ company, profile, start, end, canEdit }) {
     const byType = {}
     veh.forEach(l => { const k = l.fuel_type_name || 'Non précisé'; byType[k] = (byType[k] || 0) + (Number(l.liters) || 0) })
 
-    const byVeh = {}
-    veh.forEach(l => {
-      const k = l.vehicle_name || '—'
-      const v = byVeh[k] || (byVeh[k] = { liters: 0, fills: 0, km: [], h: [] })
-      v.liters += Number(l.liters) || 0; v.fills++
-      if (l.km_value != null) v.km.push(Number(l.km_value))
-      if (l.hours_value != null) v.h.push(Number(l.hours_value))
-    })
-    const vehicles = Object.entries(byVeh).map(([name, v]) => {
-      const dKm = v.km.length > 1 ? Math.max(...v.km) - Math.min(...v.km) : null
-      const dH  = v.h.length > 1 ? Math.max(...v.h) - Math.min(...v.h) : null
-      return { name, liters: v.liters, fills: v.fills,
-        per100: dKm > 0 ? (v.liters / dKm) * 100 : null,
-        perHour: dH > 0 ? v.liters / dH : null }
-    }).sort((a, b) => b.liters - a.liters)
+    const vehicles = computeAverages(logs, prior)
 
     return {
       consumed: sum(veh), delivered: sum(tank),
@@ -58,7 +51,7 @@ export default function FuelStats({ company, profile, start, end, canEdit }) {
       fromStation: sum(veh.filter(l => l.source !== 'tank')),
       byType: Object.entries(byType).sort((a, b) => b[1] - a[1]), vehicles,
     }
-  }, [logs])
+  }, [logs, prior])
 
   const maxType = Math.max(1, ...agg.byType.map(x => Math.abs(x[1])))
   const maxVeh  = Math.max(1, ...agg.vehicles.map(x => Math.abs(x.liters)))
@@ -103,12 +96,20 @@ export default function FuelStats({ company, profile, start, end, canEdit }) {
                 <span>{fmtLiters(v.liters)} L</span>
               </div>
               {bar(v.liters, maxVeh, 'var(--green)')}
-              {(v.per100 != null || v.perHour != null) && (
-                <div style={{ fontSize: '11px', color: 'var(--text2)', marginTop: '3px' }}>
-                  {v.per100 != null && `≈ ${fmt1(v.per100)} L/100 km`}{v.per100 != null && v.perHour != null && ' · '}{v.perHour != null && `≈ ${fmt1(v.perHour)} L/h`}
-                </div>)}
+              {(v.perHour != null || v.per100 != null) ? (
+                <div style={{ marginTop: '4px', display: 'flex', gap: '14px', flexWrap: 'wrap' }}>
+                  {v.perHour != null && <div style={{ fontSize: '13px' }}>
+                    <b style={{ color: 'var(--green)' }}>{fmt1(v.perHour)} L/h</b>
+                    <span style={{ fontSize: '11px', color: 'var(--text2)' }}> · {fmt1(v.hours)} h roulées, {fmtLiters(v.hoursLiters)} L</span></div>}
+                  {v.per100 != null && <div style={{ fontSize: '13px' }}>
+                    <b style={{ color: 'var(--green)' }}>{fmt1(v.per100)} L/100 km</b>
+                    <span style={{ fontSize: '11px', color: 'var(--text2)' }}> · {fmt1(v.km)} km</span></div>}
+                </div>
+              ) : (
+                <div style={{ fontSize: '11px', color: 'var(--text3)', marginTop: '3px' }}>Moyenne impossible : il faut au moins deux pleins avec les heures machine (ou le kilométrage).</div>
+              )}
             </div>))}
-          <div style={{ fontSize: '11px', color: 'var(--text3)' }}>La moyenne est estimée sur les relevés de compteur de la période.</div>
+          <div style={{ fontSize: '11px', color: 'var(--text3)' }}>Moyenne « plein à plein » : litres de chaque plein ÷ heures (ou km) depuis le plein précédent du même véhicule, en supposant le réservoir rempli à chaque fois.</div>
         </div>)}
 
       <FuelEntries company={company} profile={profile} start={start} end={end} canEdit={canEdit} title="Saisies de la période" onChanged={load} />
