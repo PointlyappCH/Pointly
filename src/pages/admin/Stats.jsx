@@ -1,8 +1,9 @@
 import { useState, useEffect, useMemo } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
 import FuelStats from '../../components/FuelStats'
+import StatsHero from '../../components/stats/StatsHero'
 import {
   format, startOfWeek, endOfWeek, startOfMonth, endOfMonth,
   startOfYear, endOfYear, eachDayOfInterval, eachMonthOfInterval,
@@ -48,6 +49,7 @@ const PERIODS = [
 
 export default function AdminStats() {
   const { company, profile } = useAuth()
+  const navigate = useNavigate()
   const isManager = profile?.role === 'admin' || profile?.role === 'moderator'
   const backTo = profile?.role === 'fiduciary' ? '/fiduciaire' : isManager ? '/admin' : '/emp/profile'
 
@@ -362,17 +364,21 @@ export default function AdminStats() {
         {view === 'fuel' ? (
           <FuelStats company={company} profile={profile} start={start} end={end} canEdit={isManager} />
         ) : (<>
-        {/* Chiffres clés */}
-        <div className="sg">
-          <div className="sc">
-            <div className="sv" style={{ fontFamily: 'var(--mono)' }}>{fmtH(grandTotal)}</div>
-            <div className="sl">Heures travaillées</div>
-          </div>
-          <div className="sc">
-            <div className="sv" style={{ fontFamily: 'var(--mono)' }}>{activeCount}</div>
-            <div className="sl">{activeCount > 1 ? 'Personnes actives' : 'Personne active'}</div>
-          </div>
-        </div>
+        {/* Carnet clair : grand chiffre + graphiques */}
+        <StatsHero
+          periodLabel={periodLabel}
+          hours={grandTotal}
+          people={activeCount}
+          activeDays={new Set(logs.filter(l => l.punched_in).map(l => l.log_date)).size}
+          liters={totalLiters}
+          fuelEnabled={!!company?.fuel_enabled}
+          bars={chartData.map(r => ({ label: r.label, hours: series.reduce((a, s) => a + (r[s.name] || 0), 0) }))}
+          sectors={company?.sectors_enabled ? sectorTotals : []}
+          peopleRows={personRows}
+          colorOf={colorOf}
+          noSectorHours={company?.sectors_enabled ? (sectorTotals.find(([n]) => n.includes('Sans secteur'))?.[1] || 0) : 0}
+          onFixNoSector={isManager ? () => navigate('/admin/corrections') : undefined}
+        />
 
         {/* ── TABLEAU DE STATISTIQUES ── */}
         <div className="card">
