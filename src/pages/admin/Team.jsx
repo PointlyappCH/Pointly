@@ -5,6 +5,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { dueOf, vacLeftOf } from '../../lib/contract'
 import { supabase } from '../../lib/supabase'
 import { mkIni } from '../../lib/format'
+import { useToast } from '../../hooks/useToast'
 
 export default function AdminTeam() {
   const { company, addEmployee, updateEmployee, isAdmin } = useAuth()
@@ -22,7 +23,7 @@ export default function AdminTeam() {
   const [fiduTarget, setFiduTarget] = useState(null)   // personne à nommer / retirer fiduciaire
   const [newPwd, setNewPwd]   = useState('')
   const [inviteEmp, setInviteEmp] = useState(null)
-  const [toast, setToast]     = useState('')
+  const [toast, showToast] = useToast(2800)
   const [err, setErr]         = useState('')
   const [loading, setLoading] = useState(false)
   const [tab, setTab]         = useState('team')
@@ -32,7 +33,6 @@ export default function AdminTeam() {
   const emptyForm = { name:'', email:'', pwd:'', poste:'', contract:'fixe', hDue:169, vacDroit:20, vacPris:0, cycle:'1-1', role:'employee', hireDate:'', endDate:'' }
   const [form, setForm] = useState(emptyForm)
 
-  function showToast(msg){ setToast(msg); setTimeout(()=>setToast(''),2800) }
   function set(k){ return e => setForm(f=>({...f,[k]:e.target.value})) }
   function cycleLbl(c){ return({'1-1':'1er→1er','25-25':'25→25','15-15':'15→15','20-20':'20→20','10-10':'10→10'}[c]||'1er→1er') }
 
@@ -173,10 +173,6 @@ export default function AdminTeam() {
     if (adminOnly()) return
     await supabase.from('profiles').update({ poste: posteName }).eq('id', empId)
     loadAll(); showToast('Poste assigné ✅')
-  }
-
-  function buildInviteLink(email, pwd) {
-    return `${appUrl}/login?email=${encodeURIComponent(email)}&hint=${encodeURIComponent(pwd)}`
   }
 
   function copyToClipboard(text) {

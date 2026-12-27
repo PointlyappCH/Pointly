@@ -1,12 +1,11 @@
-import { useState } from 'react'
 import LogoutButton from '../../components/LogoutButton'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
+import { useToast } from '../../hooks/useToast'
 
 export default function AdminProfile() {
   const { profile, company, signOut, canExport, canSeeStats, isAdmin, isModerator } = useAuth()
-  const [toast, setToast] = useState('')
-  function showToast(msg){ setToast(msg); setTimeout(()=>setToast(''),2800) }
+  const [toast, showToast] = useToast(2800)
   const ini = profile?.full_name?.split(' ').filter((_,i)=>i<2).map(p=>p[0]).join('').toUpperCase()||''
 
   const shortcuts = [

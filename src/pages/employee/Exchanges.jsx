@@ -6,6 +6,7 @@ import { supabase } from '../../lib/supabase'
 import { format, parseISO } from 'date-fns'
 import { fr } from 'date-fns/locale'
 import { mkIni } from '../../lib/format'
+import { useToast } from '../../hooks/useToast'
 
 export default function EmpExchanges() {
   const { profile, company } = useAuth()
@@ -14,10 +15,9 @@ export default function EmpExchanges() {
   const [myShifts, setMyShifts] = useState([])
   const [colleagues, setColleagues] = useState([])
   const [showNew, setShowNew]   = useState(false)
-  const [toast, setToast]       = useState('')
+  const [toast, showToast] = useToast(2800)
   const [form, setForm] = useState({ myShiftId:'', targetId:'', message:'' })
 
-  function showToast(msg){ setToast(msg); setTimeout(()=>setToast(''),2800) }
   function fmtDate(d){ try{ return format(parseISO(d),'EEE d MMM',{locale:fr}) }catch(e){ return d } }
 
   async function load() {

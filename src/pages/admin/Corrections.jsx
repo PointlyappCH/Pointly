@@ -7,13 +7,14 @@ import { format, parseISO, addDays, subDays, isToday, startOfMonth, endOfMonth, 
 import { fr } from 'date-fns/locale'
 import FuelEntries from '../../components/FuelEntries'
 import { mkIni, fmtTime, fmtHours as fmtNet } from '../../lib/format'
+import { useToast } from '../../hooks/useToast'
 
 export default function AdminCorrections() {
   const { profile, company } = useAuth()
   const [logs, setLogs]       = useState([])
   const [emps, setEmps]       = useState([])
   const [editLog, setEditLog] = useState(null)
-  const [toast, setToast]     = useState('')
+  const [toast, showToast] = useToast(2800)
   const [form, setForm]       = useState({ punched_in:'', punched_out:'', pause_minutes:'', remark:'' })
   const [editPauses, setEditPauses] = useState([])   // pauses enregistrées du pointage corrigé
   const [cursor, setCursor]   = useState(new Date())
@@ -29,7 +30,6 @@ export default function AdminCorrections() {
 
   const dateKey = format(cursor,'yyyy-MM-dd')
 
-  function showToast(msg){ setToast(msg); setTimeout(()=>setToast(''),2800) }
 
   async function load() {
     if (!company) return

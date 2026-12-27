@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { loadFuelTypes, fmtLiters } from '../lib/fuel'
 import { format, parseISO } from 'date-fns'
 import { fr } from 'date-fns/locale'
+import { useToast } from '../hooks/useToast'
 
 /* Centre de consommation carburant : litres par carburant et par véhicule,
    livraisons citerne, consommation moyenne, et correction des saisies
@@ -20,12 +21,11 @@ export default function FuelEntries({ company, profile, start, end, canEdit, use
   const [types, setTypes] = useState([])
   const [names, setNames] = useState({})
   const [edit, setEdit]   = useState(null)
-  const [toast, setToast] = useState('')
+  const [toast, showToast] = useToast(2800)
   const [err, setErr]     = useState('')
   const [saving, setSaving] = useState(false)
   const [prev, setPrev]   = useState(null)   // dernier plein avec index pompe, avant celui qu'on corrige
 
-  const showToast = m => { setToast(m); setTimeout(() => setToast(''), 2800) }
 
   async function load() {
     if (!company) return

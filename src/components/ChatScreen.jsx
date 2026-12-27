@@ -6,6 +6,7 @@ import { useAuth } from '../hooks/useAuth'
 import { supabase } from '../lib/supabase'
 import SheetClose from './SheetClose'
 import { mkIni } from '../lib/format'
+import { useToast } from '../hooks/useToast'
 
 // Écran de chat partagé par l'admin et les employés.
 // • Canaux : créés par l'admin, ouverts à toute l'équipe ou à certaines personnes
@@ -38,12 +39,11 @@ export default function ChatScreen({ backTo, nav }) {
   const [messages, setMessages] = useState([])
   const [dmThreads, setDmThreads] = useState([]) // conversations privées : { other, last }
   const [input, setInput]       = useState('')
-  const [toast, setToast]       = useState('')
+  const [toast, showToast] = useToast(2800)
   const [picking, setPicking]   = useState(false) // choisir un destinataire
   const [manage, setManage]     = useState(false) // gérer les canaux (admin)
   const bottomRef = useRef(null)
 
-  function showToast(m) { setToast(m); setTimeout(() => setToast(''), 2800) }
 
   // ── Chargements ──
   async function loadChannels() {

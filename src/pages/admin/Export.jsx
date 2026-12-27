@@ -11,6 +11,7 @@ import {
 } from 'date-fns'
 import { fr } from 'date-fns/locale'
 import { mkIni, fmtTime, fmtHours as fmtH } from '../../lib/format'
+import { useToast } from '../../hooks/useToast'
 
 const MONTHS = ['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre']
 
@@ -38,7 +39,7 @@ function safeDaysInterval(start, end) {
 }
 
 export default function AdminExport() {
-  const { profile, company, isFiduciary, signOut } = useAuth()
+  const { company, isFiduciary, signOut } = useAuth()
   const [selMonth, setSelMonth] = useState(new Date().getMonth())
   const [reportScope, setReportScope] = useState('month')
   const [reportSegs, setReportSegs] = useState([])
@@ -46,13 +47,12 @@ export default function AdminExport() {
   const [emps, setEmps]         = useState([])
   const [allLogs, setAllLogs]   = useState([])
   const [generating, setGenerating] = useState(false)
-  const [toast, setToast]       = useState('')
+  const [toast, showToast] = useToast(3000)
 
   // Année exportée : par défaut l'année en cours ; l'année précédente reste disponible
   // (ex. exporter décembre en janvier pour les salaires)
   const [year, setYear] = useState(new Date().getFullYear())
   const [allPauses, setAllPauses] = useState([])
-  function showToast(msg){ setToast(msg); setTimeout(()=>setToast(''),3000) }
 
   async function loadData() {
     if (!company) return
@@ -788,7 +788,6 @@ export default function AdminExport() {
       const DARK=[26,26,46], MID=[46,46,94], ORANGE=[239,159,39], ORANGE_BG=[250,238,218]
       const label = MONTHS[selMonth]+' '+year
       const genDate = format(new Date(),'dd/MM/yyyy HH:mm')
-      const unit = u => u==='h' ? 'h' : 'km'
 
       // Une section par carburant, chacune sur sa propre page
       fuelGroups().forEach((g, gi) => {

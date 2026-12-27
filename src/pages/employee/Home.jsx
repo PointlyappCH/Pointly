@@ -12,6 +12,7 @@ import TankLevel from '../../components/TankLevel'
 import Cockpit from '../../components/Cockpit'
 import PisteMap from '../../components/PisteMap'
 import LegalPauseNotice from '../../components/LegalPauseNotice'
+import { useToast } from '../../hooks/useToast'
 
 const MAX_MS = 24 * 60 * 60 * 1000
 
@@ -20,7 +21,7 @@ export default function EmpHome() {
   const [log, setLog]         = useState(null)
   const [myShift, setMyShift] = useState(null)
   const [now, setNow]         = useState(Date.now())
-  const [toast, setToast]     = useState('')
+  const [toast, showToast] = useToast(3200)
   const [showDepoint, setShowDepoint] = useState(false)
   const [remark, setRemark]   = useState('')
   const [pendingExchanges, setPendingExchanges] = useState(0)
@@ -45,7 +46,6 @@ export default function EmpHome() {
   const dateLabel = format(new Date(), "EEEE d MMMM", { locale: fr })
   const firstName = profile?.full_name?.split(' ')[0] || ''
 
-  function showToast(msg){ setToast(msg); setTimeout(()=>setToast(''),3200) }
   // Message clair selon le type d'erreur — distingue une vraie coupure réseau
   // d'une erreur serveur, pour que la personne sache si réessayer suffit.
   function networkErrorMessage(err) {

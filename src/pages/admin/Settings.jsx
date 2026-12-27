@@ -4,10 +4,11 @@ import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
 import { getTankDetails, loadFuelTypes, fmtLiters } from '../../lib/fuel'
 import { downloadBackup, lastBackupDate } from '../../lib/backup'
+import { useToast } from '../../hooks/useToast'
 
 export default function AdminSettings() {
   const { profile, company, refreshProfile } = useAuth()
-  const [toast, setToast]   = useState('')
+  const [toast, showToast] = useToast(2800)
   const [loading, setLoading] = useState(false)
   const [form, setForm] = useState({
     name: '', sector: 'Restauration', pause_mode: 'managed', brand_color: '#3E7A83', theme: 'classic', stats_visibility: 'admin', sectors_enabled: false, sector_input_mode: 'free', require_daily_code: true, fuel_enabled: false, fuel_source_mode: 'tank'
@@ -18,7 +19,7 @@ export default function AdminSettings() {
   const [newPoste, setNewPoste] = useState('')
   const [vehicles, setVehicles] = useState([])
   const [newVehicle, setNewVehicle] = useState('')
-  const [newVehicleUnit, setNewVehicleUnit] = useState('km')
+  const [newVehicleUnit] = useState('km')
   const [fuelTypes, setFuelTypes] = useState([])
   const [tankDetails, setTankDetails] = useState({})
   const [newFuel, setNewFuel] = useState('')
@@ -28,7 +29,6 @@ export default function AdminSettings() {
   const [backingUp, setBackingUp] = useState('')     // table en cours de sauvegarde
   const [gauges, setGauges] = useState({})   // saisie jauge par carburant
 
-  function showToast(msg){ setToast(msg); setTimeout(()=>setToast(''),2800) }
   function set(k){ return e => setForm(f=>({...f,[k]:e.target.value})) }
 
   useEffect(() => {

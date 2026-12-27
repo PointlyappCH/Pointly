@@ -8,6 +8,7 @@ import { supabase } from '../../lib/supabase'
 import { format, eachDayOfInterval, startOfMonth, endOfMonth, parseISO } from 'date-fns'
 import { fr } from 'date-fns/locale'
 import { fmtHours as fmtH } from '../../lib/format'
+import { useToast } from '../../hooks/useToast'
 
 function getCyclePeriod(cycle) {
   const now = new Date()
@@ -35,17 +36,16 @@ const COLOR_PAIRS = [
 ]
 
 export default function EmpProfile() {
-  const { profile, company, signOut, refreshProfile, canSeeStats } = useAuth()
+  const { profile, signOut, refreshProfile, canSeeStats } = useAuth()
   const [stats, setStats]     = useState({ worked:0, days:0, logs:[] })
   const [showEdit, setShowEdit] = useState(false)
   const [showPwd,  setShowPwd]  = useState(false)
-  const [toast, setToast]     = useState('')
+  const [toast, showToast] = useToast(2800)
   const [loading, setLoading] = useState(false)
   const [editForm, setEditForm] = useState({ name:'', color_bg:'', color_fg:'' })
   const [pwdForm, setPwdForm]   = useState({ current:'', newPwd:'', confirm:'' })
   const [pwdErr, setPwdErr]     = useState('')
 
-  function showToast(msg){ setToast(msg); setTimeout(()=>setToast(''),2800) }
 
   useEffect(() => {
     if (profile) {

@@ -7,6 +7,7 @@ import {
   isToday, getDay, addMonths, subMonths
 } from 'date-fns'
 import { fr } from 'date-fns/locale'
+import { useToast } from '../../hooks/useToast'
 
 export default function EmpDispo() {
   const { profile } = useAuth()
@@ -15,10 +16,9 @@ export default function EmpDispo() {
   const [remarkDay, setRemarkDay] = useState(null)
   const [remarkText, setRemarkText] = useState('')
   const [lastTap, setLastTap] = useState({})
-  const [toast, setToast]     = useState('')
+  const [toast, showToast] = useToast(2800)
   const [saving, setSaving]   = useState(false)
 
-  function showToast(msg){ setToast(msg); setTimeout(()=>setToast(''),2800) }
 
   async function loadDispos() {
     if (!profile) return

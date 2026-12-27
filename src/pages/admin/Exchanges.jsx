@@ -5,13 +5,13 @@ import { supabase } from '../../lib/supabase'
 import { format, parseISO } from 'date-fns'
 import { fr } from 'date-fns/locale'
 import { mkIni } from '../../lib/format'
+import { useToast } from '../../hooks/useToast'
 
 export default function AdminExchanges() {
-  const { profile, company } = useAuth()
+  const { company } = useAuth()
   const [exchanges, setExchanges] = useState([])
-  const [toast, setToast] = useState('')
+  const [toast, showToast] = useToast(2800)
 
-  function showToast(msg){ setToast(msg); setTimeout(()=>setToast(''),2800) }
   function fmtDate(d){ return format(parseISO(d),'EEE d MMM',{locale:fr}) }
 
   async function load() {
@@ -44,7 +44,6 @@ export default function AdminExchanges() {
 
   const pending  = exchanges.filter(e=>e.status==='accepted'&&!e.admin_approved)
   const approved = exchanges.filter(e=>e.admin_approved)
-  const others   = exchanges.filter(e=>e.status!=='accepted'||!e.admin_approved&&e.status==='refused')
 
   const statusBadge = (ex) => {
     if (ex.admin_approved) return <span className="badge bg">Validé ✓</span>

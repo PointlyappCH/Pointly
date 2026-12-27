@@ -10,6 +10,7 @@ import {
 } from 'date-fns'
 import { fr } from 'date-fns/locale'
 import { mkIni } from '../../lib/format'
+import { useToast } from '../../hooks/useToast'
 
 export default function AdminPlanning() {
   const { profile, company } = useAuth()
@@ -22,14 +23,13 @@ export default function AdminPlanning() {
   const [notes, setNotes]     = useState([])
   const [selectedDay, setSelectedDay] = useState(null)
   const [modalNote, setModalNote]     = useState(null)
-  const [toast, setToast]     = useState('')
+  const [toast, showToast] = useToast(2800)
   const [shiftForm, setShiftForm] = useState({ userId:'', poste:'', startTime:'08:00' })
   const [noteForm, setNoteForm]   = useState({ content:'', color:'normal' })
   const [quickTask, setQuickTask] = useState(null) // { date, empId? }
   const [taskForm, setTaskForm]   = useState({ userId:'', time:'09:00', title:'', color:'#185FA5' })
   const navigate = useNavigate()
 
-  function showToast(msg){ setToast(msg); setTimeout(()=>setToast(''),2800) }
   async function loadData() {
     if (!company) return
     let start, end

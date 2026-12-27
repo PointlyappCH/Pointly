@@ -6,6 +6,7 @@ import { supabase } from '../../lib/supabase'
 import { format, parseISO, isToday, addDays, subDays } from 'date-fns'
 import { fr } from 'date-fns/locale'
 import { mkIni } from '../../lib/format'
+import { useToast } from '../../hooks/useToast'
 
 const HOUR_START = 6
 const HOUR_END   = 23
@@ -27,11 +28,10 @@ export default function DayView() {
   const [loaded,  setLoaded]  = useState(false)
   const [shiftModal, setShiftModal] = useState(null)
   const [taskModal,  setTaskModal]  = useState(null)
-  const [toast,      setToast]      = useState('')
+  const [toast, showToast] = useToast(2800)
   const [shiftForm,  setShiftForm]  = useState({ userId:'', poste:'', startTime:'08:00', endTime:'17:00', hasEndTime:true })
   const [taskForm,   setTaskForm]   = useState({ userId:'', time:'10:00', title:'', description:'', color:'#185FA5' })
 
-  function showToast(m){ setToast(m); setTimeout(()=>setToast(''),2800) }
   function timeToMin(t){ if(!t) return 0; const[h,m]=(t.slice(0,5)).split(':'); return parseInt(h)*60+parseInt(m) }
   function minToY(min){ return ((min - HOUR_START*60) / 60) * HOUR_PX }
   function durToH(min){ return `${Math.floor(min/60)}h${String(min%60).padStart(2,'0')}` }
@@ -185,7 +185,6 @@ export default function DayView() {
     const cols = []
     sorted.forEach(s => {
       const sMin = timeToMin(s.start_time)
-      const eMin = sMin + Math.max(30, shiftDurMin(s))
       let placed = false
       for (let c=0; c<cols.length; c++) {
         const last = cols[c][cols[c].length-1]

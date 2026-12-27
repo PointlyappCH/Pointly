@@ -14,6 +14,7 @@ import Cockpit from '../../components/Cockpit'
 import PisteMap from '../../components/PisteMap'
 import LegalPauseNotice from '../../components/LegalPauseNotice'
 import { mkIni } from '../../lib/format'
+import { useToast } from '../../hooks/useToast'
 
 const MAX_MS = 24 * 60 * 60 * 1000
 
@@ -23,7 +24,7 @@ export default function AdminHome() {
   const [shifts, setShifts] = useState([])
   const [myLog, setMyLog]   = useState(null)
   const [now, setNow]       = useState(Date.now())
-  const [toast, setToast]   = useState('')
+  const [toast, showToast] = useToast(3200)
   const [showDepoint, setShowDepoint] = useState(false)
   const [remark, setRemark] = useState('')
   const [showCodeModal, setShowCodeModal] = useState(false)
@@ -44,7 +45,6 @@ export default function AdminHome() {
   const [pauseLoading, setPauseLoading] = useState(false)
 
   const today = format(new Date(), 'yyyy-MM-dd')
-  function showToast(msg){ setToast(msg); setTimeout(()=>setToast(''),3200) }
   function fmtH(ms){ const h=Math.floor(ms/3600000); const m=Math.floor((ms%3600000)/60000); return `${h}h${String(m).padStart(2,'0')}` }
 
   // Message clair selon le type d'erreur — distingue une vraie coupure réseau
