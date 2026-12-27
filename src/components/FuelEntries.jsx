@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { loadFuelTypes, fmtLiters } from '../lib/fuel'
 import { format, parseISO } from 'date-fns'
 import { fr } from 'date-fns/locale'
+import Toast from './Toast'
 import { useToast } from '../hooks/useToast'
 
 /* Centre de consommation carburant : litres par carburant et par véhicule,
@@ -207,7 +208,7 @@ export default function FuelEntries({ company, profile, start, end, canEdit, use
             <button className="btn btn-s" style={{ marginTop: '8px' }} onClick={() => setEdit(null)}>Annuler</button>
           </div>
         </div>)}
-      {toast && <div className="toast">{toast}</div>}
+      <Toast text={toast} />
     </>
   )
 }

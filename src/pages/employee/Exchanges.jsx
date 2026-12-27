@@ -6,6 +6,7 @@ import { supabase } from '../../lib/supabase'
 import { format, parseISO } from 'date-fns'
 import { fr } from 'date-fns/locale'
 import { mkIni } from '../../lib/format'
+import Toast from '../../components/Toast'
 import { useToast } from '../../hooks/useToast'
 
 export default function EmpExchanges() {
@@ -221,7 +222,7 @@ export default function EmpExchanges() {
         </div>
       </div>
 
-      {toast && <div className="toast">{toast}</div>}
+      <Toast text={toast} />
     </div>
   )
 }

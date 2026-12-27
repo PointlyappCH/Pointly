@@ -7,6 +7,7 @@ import { format, parseISO, addDays, subDays, isToday, startOfMonth, endOfMonth, 
 import { fr } from 'date-fns/locale'
 import FuelEntries from '../../components/FuelEntries'
 import { mkIni, fmtTime, fmtHours as fmtNet } from '../../lib/format'
+import Toast from '../../components/Toast'
 import { useToast } from '../../hooks/useToast'
 
 export default function AdminCorrections() {
@@ -740,7 +741,7 @@ export default function AdminCorrections() {
         <Link to="/admin/profile" style={{textDecoration:'none',flex:1}}><div className="nav-item"><i className="ti ti-user-circle"/>Profil</div></Link>
       </div>
 
-      {toast && <div className="toast">{toast}</div>}
+      <Toast text={toast} />
     </div>
   )
 }

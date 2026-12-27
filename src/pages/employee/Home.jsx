@@ -12,6 +12,7 @@ import TankLevel from '../../components/TankLevel'
 import Cockpit from '../../components/Cockpit'
 import PisteMap from '../../components/PisteMap'
 import LegalPauseNotice from '../../components/LegalPauseNotice'
+import Toast from '../../components/Toast'
 import { useToast } from '../../hooks/useToast'
 
 const MAX_MS = 24 * 60 * 60 * 1000
@@ -635,7 +636,7 @@ export default function EmpHome() {
         </div></Link>
       </div>
 
-      {toast && <div className="toast">{toast}</div>}
+      <Toast text={toast} />
     </div>
   )
 }

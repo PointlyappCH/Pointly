@@ -5,6 +5,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { dueOf, vacLeftOf } from '../../lib/contract'
 import { supabase } from '../../lib/supabase'
 import { mkIni } from '../../lib/format'
+import Toast from '../../components/Toast'
 import { useToast } from '../../hooks/useToast'
 
 export default function AdminTeam() {
@@ -661,7 +662,7 @@ Connecte-toi et change ton mot de passe dans ton profil !`}
         <Link to="/admin/profile" style={{textDecoration:'none',flex:1}}><div className="nav-item"><i className="ti ti-user-circle"/>Profil</div></Link>
       </div>
 
-      {toast && <div className="toast">{toast}</div>}
+      <Toast text={toast} />
     </div>
   )
 }

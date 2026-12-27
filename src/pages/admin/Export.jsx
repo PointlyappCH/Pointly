@@ -5,38 +5,13 @@ import { dueOf, vacRightOf, vacLeftOf } from '../../lib/contract'
 import { supabase } from '../../lib/supabase'
 import LogoutButton from '../../components/LogoutButton'
 import { requiredPauseMin } from '../../lib/time'
-import {
-  format, endOfMonth, eachDayOfInterval,
-  parseISO, differenceInCalendarMonths
-} from 'date-fns'
+import { format, parseISO, differenceInCalendarMonths } from 'date-fns'
 import { fr } from 'date-fns/locale'
 import { mkIni, fmtTime, fmtHours as fmtH } from '../../lib/format'
+import Toast from '../../components/Toast'
 import { useToast } from '../../hooks/useToast'
-
-const MONTHS = ['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre']
-
-function getCyclePeriod(cycle, monthIdx, year) {
-  const day = parseInt((cycle||'1-1').split('-')[0]) || 1
-  if (day === 1) {
-    const start = new Date(year, monthIdx, 1)
-    const end   = endOfMonth(start)
-    return { start, end, label: MONTHS[monthIdx]+' '+year }
-  }
-  const start = new Date(year, monthIdx-1, day)
-  const end   = new Date(year, monthIdx, day-1)
-  return { start, end, label: `${String(day).padStart(2,'0')}/${String(monthIdx).padStart(2,'0')} → ${String(day-1).padStart(2,'0')}/${String(monthIdx+1).padStart(2,'0')} ${year}` }
-}
-
-function safeDaysInterval(start, end) {
-  try {
-    if (!(start instanceof Date) || isNaN(start.getTime())) return []
-    if (!(end instanceof Date) || isNaN(end.getTime())) return []
-    if (start > end) return []
-    return eachDayOfInterval({ start, end }) || []
-  } catch {
-    return []
-  }
-}
+import { MONTHS, getCyclePeriod, safeDaysInterval } from '../../lib/period'
+import { loadPdf } from '../../lib/pdf'
 
 export default function AdminExport() {
   const { company, isFiduciary, signOut } = useAuth()
@@ -482,12 +457,6 @@ export default function AdminExport() {
 
   // jsPDF est intégré à l'app (plus de téléchargement depuis un site externe)
   // et chargé seulement au moment d'exporter.
-  async function loadPdf() {
-    const [{ jsPDF }, { applyPlugin }] = await Promise.all([import('jspdf'), import('jspdf-autotable')])
-    applyPlugin(jsPDF)
-    return jsPDF
-  }
-
   const summaries = emps.map(emp => {
     const total = allLogs.filter(l=>l.user_id===emp.id).reduce((a,l)=>a+(l.net_hours||0),0)
     const hDue  = dueOf(emp)
@@ -702,7 +671,7 @@ export default function AdminExport() {
       </div>
       )}
 
-      {toast && <div className="toast">{toast}</div>}
+      <Toast text={toast} />
     </div>
   )
 

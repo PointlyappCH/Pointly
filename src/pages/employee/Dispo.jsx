@@ -7,6 +7,7 @@ import {
   isToday, getDay, addMonths, subMonths
 } from 'date-fns'
 import { fr } from 'date-fns/locale'
+import Toast from '../../components/Toast'
 import { useToast } from '../../hooks/useToast'
 
 export default function EmpDispo() {
@@ -181,7 +182,7 @@ export default function EmpDispo() {
         <Link to="/emp/profile" style={{textDecoration:'none',flex:1}}><div className="nav-item"><i className="ti ti-user-circle"/>Profil</div></Link>
       </div>
 
-      {toast && <div className="toast">{toast}</div>}
+      <Toast text={toast} />
     </div>
   )
 }

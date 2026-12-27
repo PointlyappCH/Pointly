@@ -1,6 +1,7 @@
 import LogoutButton from '../../components/LogoutButton'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
+import Toast from '../../components/Toast'
 import { useToast } from '../../hooks/useToast'
 
 export default function AdminProfile() {
@@ -84,7 +85,7 @@ export default function AdminProfile() {
         <div className="nav-item active"><i className="ti ti-user-circle"/>Profil</div>
       </div>
 
-      {toast && <div className="toast">{toast}</div>}
+      <Toast text={toast} />
     </div>
   )
 }

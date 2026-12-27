@@ -8,6 +8,7 @@ import { supabase } from '../../lib/supabase'
 import { format, eachDayOfInterval, startOfMonth, endOfMonth, parseISO } from 'date-fns'
 import { fr } from 'date-fns/locale'
 import { fmtHours as fmtH } from '../../lib/format'
+import Toast from '../../components/Toast'
 import { useToast } from '../../hooks/useToast'
 
 function getCyclePeriod(cycle) {
@@ -317,7 +318,7 @@ export default function EmpProfile() {
         <div className="nav-item active"><i className="ti ti-user-circle"/>Profil</div>
       </div>
 
-      {toast && <div className="toast">{toast}</div>}
+      <Toast text={toast} />
     </div>
   )
 }

@@ -6,6 +6,7 @@ import { useAuth } from '../hooks/useAuth'
 import { supabase } from '../lib/supabase'
 import SheetClose from './SheetClose'
 import { mkIni } from '../lib/format'
+import Toast from './Toast'
 import { useToast } from '../hooks/useToast'
 
 // Écran de chat partagé par l'admin et les employés.
@@ -259,7 +260,7 @@ export default function ChatScreen({ backTo, nav }) {
       )}
 
       {nav}
-      {toast && <div className="toast">{toast}</div>}
+      <Toast text={toast} />
     </div>
   )
 }

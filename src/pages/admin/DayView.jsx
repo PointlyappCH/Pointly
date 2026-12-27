@@ -6,6 +6,7 @@ import { supabase } from '../../lib/supabase'
 import { format, parseISO, isToday, addDays, subDays } from 'date-fns'
 import { fr } from 'date-fns/locale'
 import { mkIni } from '../../lib/format'
+import Toast from '../../components/Toast'
 import { useToast } from '../../hooks/useToast'
 
 const HOUR_START = 6
@@ -537,7 +538,7 @@ export default function DayView() {
         <Link to="/admin/profile" style={{textDecoration:'none',flex:1}}><div className="nav-item"><i className="ti ti-user-circle"/>Profil</div></Link>
       </div>
 
-      {toast && <div className="toast">{toast}</div>}
+      <Toast text={toast} />
     </div>
   )
 }

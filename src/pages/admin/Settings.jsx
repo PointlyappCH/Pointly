@@ -4,6 +4,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
 import { getTankDetails, loadFuelTypes, fmtLiters } from '../../lib/fuel'
 import { downloadBackup, lastBackupDate } from '../../lib/backup'
+import Toast from '../../components/Toast'
 import { useToast } from '../../hooks/useToast'
 
 export default function AdminSettings() {
@@ -706,7 +707,7 @@ export default function AdminSettings() {
         <div className="nav-item active"><i className="ti ti-settings"/>Réglages</div>
       </div>
 
-      {toast && <div className="toast">{toast}</div>}
+      <Toast text={toast} />
     </div>
   )
 }
