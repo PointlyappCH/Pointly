@@ -21,6 +21,7 @@ export default function FuelEntries({ company, profile, start, end, canEdit, use
   const [logs, setLogs]   = useState([])
   const [types, setTypes] = useState([])
   const [names, setNames] = useState({})
+  const [vehicles, setVehicles] = useState([])
   const [edit, setEdit]   = useState(null)
   const [toast, showToast] = useToast(2800)
   const [err, setErr]     = useState('')
@@ -37,13 +38,14 @@ export default function FuelEntries({ company, profile, start, end, canEdit, use
         .lt('filled_at', to.toISOString())
         .order('filled_at', { ascending: false })
     if (userId) q = q.eq('user_id', userId)
-    const [{ data, error }, t, { data: p }] = await Promise.all([
+    const [{ data, error }, t, { data: p }, { data: v }] = await Promise.all([
       q,
       loadFuelTypes(company, false),
       supabase.from('profiles').select('id,full_name').eq('company_id', company.id),
+      supabase.from('vehicles').select('id,name').eq('company_id', company.id).eq('is_active', true).order('name'),
     ])
     setErr(error ? error.message : '')
-    setLogs(data || []); setTypes(t)
+    setLogs(data || []); setTypes(t); setVehicles(v || [])
     setNames(Object.fromEntries((p || []).map(x => [x.id, x.full_name])))
   }
   useEffect(() => { load() }, [company, start.getTime(), end.getTime(), userId])
@@ -51,7 +53,7 @@ export default function FuelEntries({ company, profile, start, end, canEdit, use
   /* ── Édition / correction ── */
   function openNew() {
     setEdit({ kind: 'vehicle', source: company?.fuel_source_mode === 'station' ? 'station' : 'tank',
-      fuel_type_id: types.find(t => t.is_active)?.id || '', vehicle_name: '', liters: '', km_value: '',
+      fuel_type_id: types.find(t => t.is_active)?.id || '', vehicle_name: vehicles.length === 1 ? vehicles[0].name : '', liters: '', km_value: '',
       hours_value: '', pump_total: '', remark: '', filled_at: toLocalInput(userId ? start : null), user_id: userId || profile.id })
   }
   function openEdit(l) {
@@ -91,6 +93,10 @@ export default function FuelEntries({ company, profile, start, end, canEdit, use
       km_value: isTank || isNaN(km) ? null : km, hours_value: isTank || isNaN(h) ? null : h,
       pump_total: isTank || edit.source !== 'tank' || isNaN(pump) ? null : pump,
     }
+    // Relie la saisie à la machine de la liste (un nom hors liste garde son lien d'origine)
+    const veh = vehicles.find(x => x.name === row.vehicle_name)
+    if (isTank) row.vehicle_id = null
+    else if (veh) row.vehicle_id = veh.id
     if (!isTank) { row.meter_value = row.hours_value ?? row.km_value; row.meter_unit = row.hours_value != null ? 'h' : 'km' }
     setSaving(true)
     const { error } = edit.id
@@ -176,7 +182,14 @@ export default function FuelEntries({ company, profile, start, end, canEdit, use
                 </div></div>
               <div className="iw"><div className="il">Date et heure</div><input className="if" type="datetime-local" value={edit.filled_at} onChange={set('filled_at')} /></div>
               {edit.kind !== 'tank' && <>
-                <div className="iw" style={{ gridColumn: '1 / -1' }}><div className="il">Véhicule / machine</div><input className="if" value={edit.vehicle_name} onChange={set('vehicle_name')} /></div>
+                <div className="iw" style={{ gridColumn: '1 / -1' }}><div className="il">Véhicule / machine</div>{vehicles.length > 0 ? (
+                  <select className="if" value={edit.vehicle_name} onChange={set('vehicle_name')}>
+                    <option value="">— Sélectionne la machine —</option>
+                    {/* Ancien nom tapé à la main : conservé tant qu'on ne le change pas */}
+                    {edit.vehicle_name && !vehicles.some(v => v.name === edit.vehicle_name) && <option value={edit.vehicle_name}>{edit.vehicle_name}</option>}
+                    {vehicles.map(v => <option key={v.id} value={v.name}>{v.name}</option>)}
+                  </select>
+                ) : <input className="if" value={edit.vehicle_name} onChange={set('vehicle_name')} />}</div>
                 <div className="iw"><div className="il">Kilométrage</div><input className="if" inputMode="decimal" value={edit.km_value} onChange={set('km_value')} /></div>
                 <div className="iw"><div className="il">Heures machine</div><input className="if" inputMode="decimal" value={edit.hours_value} onChange={set('hours_value')} /></div>
                 {edit.source === 'tank' && <div className="iw"><div className="il">Index pompe</div><input className="if" inputMode="decimal" value={edit.pump_total} onChange={set('pump_total')} /></div>}

@@ -50,7 +50,6 @@ const FuelButton = forwardRef(function FuelButton({ profile, company, onToast, h
   const [typeId, setTypeId]       = useState('')
   const [vehicleId, setVehicleId] = useState('')
   const [freeName, setFreeName]   = useState('')
-  const [freeMode, setFreeMode]   = useState(false)
   const [liters, setLiters]       = useState('')
   const [km, setKm]               = useState('')
   const [hours, setHours]         = useState('')
@@ -84,7 +83,8 @@ const FuelButton = forwardRef(function FuelButton({ profile, company, onToast, h
   const fromTank = source === 'tank'
   const selType  = types.find(t => t.id === typeId) || null
   const selected = vehicles.find(v => v.id === vehicleId) || null
-  const useFree  = freeMode || vehicles.length === 0
+  // Dès que l'entreprise a une liste de machines, on choisit dedans (pas de nom tapé à la main)
+  const useFree  = vehicles.length === 0
   const vehicleName = useFree ? freeName.trim() : (selected?.name || '')
   const tankLevel = selType ? levels[selType.id] : undefined
 
@@ -110,14 +110,19 @@ const FuelButton = forwardRef(function FuelButton({ profile, company, onToast, h
       setLastKm((data || []).find(x => x.km_value != null)?.km_value ?? null)
       setLastHours((data || []).find(x => x.hours_value != null)?.hours_value ?? null)
     })
-  }, [vehicleId, freeName, freeMode, company])
+  }, [vehicleId, freeName, vehicles, company])
+
+  // Une seule machine : elle est sélectionnée d'office, même si la liste arrive après l'ouverture
+  useEffect(() => {
+    if (open && vehicles.length === 1) setVehicleId(vehicles[0].id)
+  }, [open, vehicles])
 
   function openModal(k) {
     setKind(k === 'tank' && isAdmin ? 'tank' : 'vehicle')
     setSource(mode === 'station' ? 'station' : 'tank')
     setTypeId(types.length === 1 ? types[0].id : '')
     setVehicleId(vehicles.length === 1 ? vehicles[0].id : '')
-    setFreeName(''); setFreeMode(false)
+    setFreeName('')
     setLiters(''); setKm(''); setHours(''); setPump(''); setRemark(''); setError('')
     setOpen(true)
   }
@@ -146,7 +151,7 @@ const FuelButton = forwardRef(function FuelButton({ profile, company, onToast, h
     if (types.length > 0 && !selType) return 'Choisis le carburant'
     if (nLiters === null || isNaN(nLiters) || nLiters <= 0) return isTank ? 'Indique le nombre de litres livrés' : 'Indique le nombre de litres'
     if (isTank) return ''
-    if (!vehicleName) return useFree ? 'Indique le véhicule ou la machine' : 'Choisis le véhicule'
+    if (!vehicleName) return useFree ? 'Indique le véhicule ou la machine' : 'Sélectionne la machine'
     if (nKm === null && nHours === null) return 'Indique le kilométrage ou les heures machine (ou les deux)'
     if (nKm !== null && (isNaN(nKm) || nKm < 0)) return "Le kilométrage n'est pas un nombre valide"
     if (nHours !== null && (isNaN(nHours) || nHours < 0)) return "Les heures machine ne sont pas un nombre valide"
@@ -320,13 +325,6 @@ const FuelButton = forwardRef(function FuelButton({ profile, company, onToast, h
                   <input className="if" value={freeName} onChange={e=>setFreeName(e.target.value)}
                     placeholder="Ex: Tracteur, Quad, VW Transporter…" style={{marginBottom:'8px'}}/>
                 </>
-              )}
-              {vehicles.length > 0 && (
-                <button className="btn btn-s btn-sm" style={{marginBottom:'12px'}}
-                  onClick={()=>{ setFreeMode(!freeMode); setVehicleId(''); setFreeName('') }}>
-                  <i className={`ti ${freeMode?'ti-list':'ti-plus'}`}/>
-                  {freeMode ? 'Choisir dans la liste' : 'Autre véhicule'}
-                </button>
               )}
 
               {/* Saisies */}
