@@ -23,6 +23,7 @@ export default function FuelEntries({ company, profile, start, end, canEdit, use
   const [toast, setToast] = useState('')
   const [err, setErr]     = useState('')
   const [saving, setSaving] = useState(false)
+  const [prev, setPrev]   = useState(null)   // dernier plein avec index pompe, avant celui qu'on corrige
 
   const showToast = m => { setToast(m); setTimeout(() => setToast(''), 2800) }
 
@@ -59,6 +60,21 @@ export default function FuelEntries({ company, profile, start, end, canEdit, use
       vehicle_id: l.vehicle_id || null })
   }
   const set = k => e => setEdit(f => ({ ...f, [k]: e.target.value }))
+
+  // Dernier plein à la citerne avec un index de pompe (même carburant, avant la date de cette saisie)
+  useEffect(() => {
+    setPrev(null)
+    if (!edit || edit.kind === 'tank' || edit.source !== 'tank' || !company) return
+    const d = new Date(edit.filled_at)
+    if (isNaN(d)) return
+    let q = supabase.from('fuel_logs').select('id, liters, pump_total, vehicle_name, filled_at')
+      .eq('company_id', company.id).eq('kind', 'vehicle').eq('source', 'tank')
+      .not('pump_total', 'is', null).lt('filled_at', d.toISOString())
+      .order('filled_at', { ascending: false }).limit(1)
+    q = edit.fuel_type_id ? q.eq('fuel_type_id', edit.fuel_type_id) : q.is('fuel_type_id', null)
+    if (edit.id) q = q.neq('id', edit.id)
+    q.then(({ data }) => setPrev(data?.[0] || null))
+  }, [edit?.id, edit?.kind, edit?.source, edit?.fuel_type_id, edit?.filled_at, company])
 
   async function save() {
     const liters = num(edit.liters)
@@ -165,6 +181,26 @@ export default function FuelEntries({ company, profile, start, end, canEdit, use
                 {edit.source === 'tank' && <div className="iw"><div className="il">Index pompe</div><input className="if" inputMode="decimal" value={edit.pump_total} onChange={set('pump_total')} /></div>}
               </>}
             </div>
+            {edit.kind !== 'tank' && edit.source === 'tank' && (() => {
+              const nPump = num(edit.pump_total)
+              const diff = (prev && nPump !== null && !isNaN(nPump)) ? nPump - Number(prev.pump_total) : null
+              return (
+                <div style={{ background: 'var(--surface2, rgba(127,127,127,.12))', borderRadius: 'var(--rs)', padding: '10px 12px', marginBottom: '12px', fontSize: '12px' }}>
+                  {prev ? (<>
+                    <div style={{ fontWeight: '700', marginBottom: '2px' }}>⛽ Dernier plein avant celui-ci</div>
+                    <div style={{ color: 'var(--text2)' }}>
+                      {format(parseISO(prev.filled_at), 'EEE d MMM HH:mm', { locale: fr })} · {prev.vehicle_name || 'Véhicule'} · {fmtLiters(prev.liters)} L
+                    </div>
+                    <div>Index pompe : <b>{fmtLiters(prev.pump_total)} L</b></div>
+                    {diff !== null && (
+                      <div style={{ marginTop: '6px' }}>
+                        Écart avec ton index : <b style={{ color: diff < 0 ? 'var(--red)' : 'var(--text)' }}>{fmtLiters(diff)} L</b>
+                        {diff > 0 && <button type="button" className="btn btn-s btn-sm" style={{ marginLeft: '8px' }}
+                          onClick={() => setEdit(f => ({ ...f, liters: String(Math.round(diff * 100) / 100) }))}>Utiliser comme litres</button>}
+                      </div>)}
+                  </>) : <div style={{ color: 'var(--text2)' }}>Aucun plein précédent avec index de pompe pour ce carburant.</div>}
+                </div>)
+            })()}
             <div className="iw" style={{ marginBottom: '16px' }}><div className="il">Remarque</div><textarea className="if" rows="2" value={edit.remark} onChange={set('remark')} /></div>
             <button className="btn btn-p" disabled={saving} onClick={save}><i className="ti ti-check" />Enregistrer</button>
             {edit.id && <button className="btn btn-s" style={{ marginTop: '8px', color: 'var(--red)' }} onClick={remove}><i className="ti ti-trash" />Supprimer cette saisie</button>}

@@ -354,6 +354,13 @@ const FuelButton = forwardRef(function FuelButton({ profile, company, onToast, h
                     <div className="il">Index total de la pompe{selType ? ` ${selType.name}` : ''} (litres) — optionnel</div>
                     <input className="if" inputMode="decimal" value={pump} onChange={e=>setPump(e.target.value)}
                       placeholder={lastPump!=null ? `Dernier index : ${fmtNum(lastPump)} L` : 'Le compteur cumulé affiché sur la pompe'}/>
+                    {lastPump != null && nPump !== null && !isNaN(nPump) && nPump > lastPump && (
+                      <div style={{fontSize:'12px',color:'var(--text2)',marginTop:'6px'}}>
+                        Depuis le dernier index : <b style={{color:'var(--text)'}}>{fmtNum(Math.round((nPump - lastPump) * 100) / 100)} L</b>
+                        <button type="button" className="btn btn-s btn-sm" style={{marginLeft:'8px'}}
+                          onClick={()=>setLiters(String(Math.round((nPump - lastPump) * 100) / 100))}>Utiliser comme litres</button>
+                      </div>
+                    )}
                   </div>
                 )}
                 <textarea className="if" rows="2" placeholder="Remarque optionnelle…" value={remark} onChange={e=>setRemark(e.target.value)}/>
